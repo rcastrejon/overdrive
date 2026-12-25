@@ -13,19 +13,21 @@ import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/index.js';
 import { useNavActions } from '../state/nav.jsx';
-import { downloadQueue, storageRoots } from '../state/downloads.js';
-import { downloadRoot } from '../state/download-root.js';
+import { downloadQueue, driveName, freeBytes, storageRoots } from '../state/downloads.js';
+import { downloadRoot, setDownloadRoot } from '../state/download-root.js';
 import { qbittorrent as qbittorrentSettings, services as serviceSettings, setService, useServices } from '../state/download-services.js';
 import { useArchiveAccount } from '../state/archive-account.js';
 import { useVikingAccount } from '../state/viking-account.js';
 import { cancellation } from '../state/download-sources.js';
-import { addLink, linkInput } from '../state/link-download.js';
+import { addLink, addRelease, linkInput } from '../state/link-download.js';
+import { entryRelease } from '../state/debrid-library.js';
+import { formatBytes } from '../state/size.js';
 import { createTorbox } from '../state/torbox.js';
 import { createQBittorrent } from '../state/qbittorrent.js';
 import { useArchiveSignIn, useVikingSignIn } from './accounts.js';
 import { URLDialog } from './URLDialog.jsx';
 import { PhoneSetup } from './PhoneSetup.jsx';
-import { TorboxFiles } from './TorboxFiles.jsx';
+import { LibraryDialog } from './LibraryDialog.jsx';
 import { primaryKey } from './DownloadRow.jsx';
 import { Button2 } from '../ui/Button.jsx';
 import { FocusRing } from '../ui/FocusRing.jsx';
@@ -184,7 +186,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
     ] });
   }
 
-  // The TorBox card once the account is linked: the files it already holds (TorboxFiles.jsx, issue
+  // The TorBox card once the account is linked: the files it already holds (LibraryDialog.jsx, issue
   // #191), or a link for it to fetch. The account itself is changed from here too.
   function TorboxTile({ focusKey, icon, title, detail, onPress, autoFocus }) {
     return /* @__PURE__ */ (0, jsxs)(View, {
@@ -261,6 +263,29 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         onClose();
       },
       onClose
+    });
+  }
+
+  // One client for as long as the list is open: this page draws again on every progress update. The
+  // drive the files are saved to is shown over the list, and pressing it takes the next one.
+  function LibraryPicker({ service, onAdded, onClose }) {
+    const t2 = useT();
+    const [client] = useState(() => preparer(service, serviceSettings()));
+    const [root, setRoot] = useState(chosenRoot);
+    const free = freeBytes(root);
+    return /* @__PURE__ */ (0, jsx)(LibraryDialog, {
+      client, service, name: serviceName(t2, service),
+      drive: [t2("download.saveTo", { drive: driveName(root) }), free !== null && t2("download.free", { size: formatBytes(free) })].filter(Boolean).join(" \xB7 "),
+      onDrive: () => {
+        const roots = storageRoots();
+        if (roots.length < 2) return;
+        const next = roots[(roots.indexOf(root) + 1) % roots.length];
+        setDownloadRoot(next);
+        setRoot(next);
+      },
+      // Downloaded by Overdrive, never handed to the PS5's Downloads.
+      add: (entry) => addRelease(downloadQueue(), entryRelease(entry), root, "here"),
+      onAdded, onClose
     });
   }
 
@@ -486,7 +511,8 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         onChange: () => setDialog({ kind: "setup", service: "torbox", next: { kind: "torbox", service: "torbox" } }),
         onCancel: () => setDialog(null)
       }) : null,
-      dialog && dialog.kind === "torboxFiles" ? /* @__PURE__ */ (0, jsx)(TorboxFiles, {
+      dialog && dialog.kind === "torboxFiles" ? /* @__PURE__ */ (0, jsx)(LibraryPicker, {
+        service: "torbox",
         onAdded: (id) => {
           setDialog(null);
           focusLater(primaryKey(id));

@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional attribution term: see LICENSE-ATTRIBUTION.
 #include "network.hpp"
+#include <cstdlib>
 namespace network {
 bool platform_start(std::string&) { return true; }
 void platform_stop() {}
-const char* ca_path() { return nullptr; }
+// Null leaves curl its own store; a test server signs with a certificate of its own.
+const char* ca_path() { return std::getenv("PS5_REACT_CA_BUNDLE"); }
 void platform_log(const char*) {}
 }

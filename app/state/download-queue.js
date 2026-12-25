@@ -1466,7 +1466,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
         // A source that fails stays failed: the player picks another (the automatic switch to an
         // "equivalent" source was removed on 2026-10-16 at the user's request).
         // A file of the player's TorBox account has no page to open: refused with fresh links too, it is gone.
-        const cloudGone = !retried && browser && cloudFile(job2.release.url);
+        const cloudGone = !retried && browser && cloudFile((job2.parts ? job2.currentSource : job2.release)?.url);
         if (cloudGone) job2.error = "HTTP 403 from TorBox.";
         if (!retried && job2.state !== "pausing") {
           job2.state = browser && !cloudGone ? "awaiting-browser" : "failed";

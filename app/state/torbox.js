@@ -6,7 +6,7 @@
 // anywhere else. Every call answers { success, error, detail, data }; only data is returned.
 
 import { linkInput } from './link-download.js';
-import { CLOUD } from './torbox-cloud.js';
+import { CLOUD, cloudURL } from './torbox-cloud.js';
 import { webURL } from './download-sources.js';
 
   var API = "https://api.torbox.app";
@@ -120,8 +120,28 @@ import { webURL } from './download-sources.js';
     return cut || text;
   }
 
+  // An item of the account as the library lists it; `progress` is null when nothing more is coming. The
+  // date stays TorBox's ISO text, which sorts as it is.
+  function cloudItem(kind, item) {
+    const isReady = item.download_present !== false && !failed(item) && ready(item);
+    // `download_finished` stays true for one TorBox has since dropped from its servers.
+    const stopped = item.download_finished === true || /fail|error|expired|missing/i.test(String(item.download_state ?? ""));
+    return {
+      key: `${kind}:${item.id}`,
+      kind,
+      id: item.id,
+      name: String(item.name || item.id),
+      sizeBytes: Number(item.size) || 0,
+      addedAt: String(item.created_at ?? ""),
+      ready: isReady,
+      progress: isReady ? 1 : stopped ? null : Number(item.progress) || 0
+    };
+  }
+
   function createTorbox({ http, key, wait = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms)), now = Date.now, timeoutMs = WAIT_MS }) {
     if (!key) throw new Error("TorBox is not set up.");
+
+    const redact = (text) => String(text).split(key).join("***").split(encodeURIComponent(key)).join("***");
 
     async function call(path, { method = "GET", form, signal, maxBytes = 1024 * 1024 } = {}) {
       const response = await http.request(API + path, {
@@ -134,7 +154,9 @@ import { webURL } from './download-sources.js';
         },
         ...(form ? { body: form } : {})
       }).catch((error) => {
-        throw Object.assign(error, { unanswered: true });
+        // A network error may name the URL, and requestdl's carries the key.
+        const text = redact(error.message);
+        throw Object.assign(text === error.message ? error : Object.assign(new Error(text), { name: error.name }), { unanswered: true });
       });
       const text = await response.text();
       let json = null;
@@ -146,7 +168,7 @@ import { webURL } from './download-sources.js';
       // that fails says only "Conversion failed" to the user (catalog-torbox.js). Log the endpoint
       // without its query (requestdl carries the key there) and the body without the key in it.
       if (!response.ok || json?.success === false)
-        console.log(`[torbox] ${path.split("?")[0]}: HTTP ${response.status} ${String(text).split(key).join("***").slice(0, 300)}`);
+        console.log(`[torbox] ${path.split("?")[0]}: HTTP ${response.status} ${redact(text).slice(0, 300)}`);
       // Whatever the body says, these two are the key — unless the plan is the one refusing it.
       if (response.status === 401 || response.status === 403)
         throw new Error(planRestricted(json) ? message(json, response.status)
@@ -297,27 +319,34 @@ import { webURL } from './download-sources.js';
     }
 
     async function listed(kind, signal) {
-      return (await rows(kind, signal)).filter((item) => item && Number.isSafeInteger(item.id) && item.download_present !== false && !failed(item) && ready(item))
-        .map((item) => ({ kind, id: item.id, name: String(item.name || item.id), sizeBytes: Number(item.size) || 0, added: Date.parse(item.created_at) || 0 }));
+      return (await rows(kind, signal)).filter((item) => item && Number.isSafeInteger(item.id)).map((item) => cloudItem(kind, item));
     }
 
-    /** What the account holds ready to download, newest first. One kind that does not answer hides only itself. */
+    /** Everything in the account, newest first. One kind that does not answer hides only itself. */
     async function cloud({ signal } = {}) {
       const answers = await Promise.all(Object.keys(CLOUD).map((kind) => listed(kind, signal).then((items) => ({ items }), (error) => ({ error }))));
       if (answers.every((answer) => answer.error)) throw answers[0].error;
       const seen = new Set();
       return answers.flatMap((answer) => answer.items || []).filter((item) => {
         // An answer may carry one item more than asked for, which the next page then repeats.
-        const key = `${item.kind}:${item.id}`;
-        return !seen.has(key) && seen.add(key);
-      }).sort((a, b) => b.added - a.added);
+        return !seen.has(item.key) && seen.add(item.key);
+      }).sort((a, b) => a.addedAt < b.addedAt ? 1 : a.addedAt > b.addedAt ? -1 : 0);
     }
 
-    /** The files of one of the account's items, by name. */
+    /** The files of one of the account's items, by name, each with the address the queue holds; none until TorBox has them. */
     async function cloudFiles(item, { signal } = {}) {
       const found = await status(item, { signal, maxBytes: LIST_BYTES });
-      return (Array.isArray(found?.files) ? found.files : []).filter((file) => file && Number.isSafeInteger(file.id))
-        .map((file) => ({ id: file.id, name: baseName(file.short_name || file.name), sizeBytes: Number(file.size) || 0 }))
+      if (!found) throw new Error("TorBox no longer has this download.");
+      if (found.download_present === false || !Array.isArray(found.files)) return [];
+      return found.files.filter((file) => file && Number.isSafeInteger(file.id))
+        .map((file) => ({
+          id: file.id,
+          name: baseName(file.short_name || file.name),
+          // Without the torrent's own folder, which every file in it shares.
+          folder: String(file.name ?? "").split("/").slice(1, -1).join("/"),
+          sizeBytes: Number(file.size) || 0,
+          url: cloudURL(item, file)
+        }))
         .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     }
 
