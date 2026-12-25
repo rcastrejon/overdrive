@@ -70,20 +70,25 @@ def checkout(path, url, revision, patches=()):
     # change lines an earlier one added.
     patches = [ROOT / p for p in patches]
     with tempfile.TemporaryDirectory() as scratch:
-        def tree(index, *steps):
-            env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / index)}
+        def index(name):
+            """Runs git on an index of its own, holding the pinned revision."""
+            env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / name)}
             git = lambda *args: subprocess.run(["git", *map(str, args)], cwd=path, env=env, capture_output=True,
                                                text=True, check=True).stdout.strip()
             git("read-tree", "HEAD")
-            for step in steps: git(*step)
-            return git("write-tree")
+            return git
         # Tracked files, plus the files the patches create (an untracked node_modules is not the tree).
         touched = {line.split("\t")[-1] for patch in patches for line in subprocess.run(
             ["git", "apply", "--numstat", patch], cwd=path, capture_output=True, text=True).stdout.splitlines()}
-        current = tree("current", ("add", "-u"), ("add", "--", *[f for f in touched if (path / f).exists()]))
-        prefix = [tree("pinned")]
-        for count in range(1, len(patches) + 1):
-            prefix.append(tree(f"stack{count}", *[("apply", "--cached", patch) for patch in patches[:count]]))
+        git = index("current")
+        git("add", "-u")
+        git("add", "--", *[f for f in touched if (path / f).exists()])
+        current = git("write-tree")
+        git = index("stack")
+        prefix = [git("write-tree")]
+        for patch in patches:
+            git("apply", "--cached", patch)
+            prefix.append(git("write-tree"))
     if current not in prefix:
         raise RuntimeError(f"Unexpected local changes in {path}: not the pinned revision plus its patches")
     for patch in patches[prefix.index(current):]:

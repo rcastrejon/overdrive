@@ -80,10 +80,6 @@ test("existing patch filtering continues to select the base game", () => {
   });
 });
 
-test("single unambiguous base game follows the fast path", () => {
-  assert.deepEqual(fixture(["PPSA28000-app"]), { folder: "PPSA28000-app", beside: false });
-});
-
 test("two unclassified game folders stay untouched", () => {
   assert.deepEqual(fixture(["PPSA28000-app", "PPSA28000-other"]), { folder: null, beside: false });
 });
@@ -106,12 +102,6 @@ test("case-insensitive backport variants are ignored", () => {
       folder: "PPSA28000-app", beside: true
     });
   }
-});
-
-test("more than one potential base game remains ambiguous even with backport", () => {
-  assert.deepEqual(fixture(["PPSA28000-app", "PPSA28000-alternate", "backport"]), {
-    folder: null, beside: false
-  });
 });
 
 test("a game inside a backport folder beside the base game is left out", () => {

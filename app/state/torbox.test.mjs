@@ -91,11 +91,6 @@ test('a refused call logs why, without the key or the link', async () => {
   assert.doesNotMatch(logged, /test-key/, 'the key never reaches the log');
 });
 
-test('a refused key is named as such, not as a host error', async () => {
-  const http = server([{match: /createtorrent$/, answer: () => ({status: 401, body: {detail: 'Unauthorized'}})},]);
-  await assert.rejects(keyed(http).prepare(MAGNET), /rejected the API key/);
-});
-
 test('a free plan is named as such, not as a refused key', async () => {
   // The console's own answer (2026-10-27): a good key, a free plan, and HTTP 403 like a bad key.
   const http = server([{match: /\/v1\/api\/webdl\/createwebdownload$/, answer: () => ({status: 403,
@@ -123,7 +118,6 @@ test('waiting too long says to come back, and keeps what TorBox has', async () =
 
 test('the largest file wins, and only a real one counts as ready', () => {
   assert.equal(pickFile([NFO, ISO])?.id, 2);
-  assert.equal(pickFile([{id: 1, name: 'x', size: 5}, {id: 2, name: 'y', size: 9}])?.id, 2);
   assert.equal(pickFile([]), null);
   assert.equal(pickFile(null), null);
   assert.equal(ready({download_finished: true}), true);

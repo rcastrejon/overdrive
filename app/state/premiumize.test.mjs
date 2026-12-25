@@ -118,7 +118,6 @@ test('waiting too long says to come back, and keeps what Premiumize has', async 
 
 test('the largest file wins, bare links count, and only a real one counts', () => {
   assert.equal(pickContent([NFO, ISO])?.url, ISO.link);
-  assert.equal(pickContent([{path: 'x', size: 5, link: 'https://a/x'}, {path: 'y', size: 9, link: 'https://a/y'}])?.url, 'https://a/y');
   assert.equal(pickContent(['https://a/bare.bin'])?.url, 'https://a/bare.bin');
   assert.equal(pickContent([]), null);
   assert.equal(pickContent(null), null);

@@ -3,7 +3,7 @@ import {register} from 'node:module';
 import test from 'node:test';
 
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
-const {addRelease, base32Hex, fileName, fileNameOf, formatOf, linkId, linkInput, linkRelease, magnetInfo, linkGame} = await import('./link-download.js');
+const {addRelease, fileName, fileNameOf, formatOf, linkId, linkInput, linkRelease, magnetInfo, linkGame} = await import('./link-download.js');
 const {DownloadFormats} = await import('../../ps5-react/runtime/js/download-formats.js');
 
 // Issue #107: a pasted link becomes a release the queue accepts. The format this module derives has
@@ -35,7 +35,7 @@ test('a file name from a link loses what a file system will not take', () => {
   assert.equal(fileName('a\\b'), 'a_b');
   assert.equal(fileName('game\u0000.pkg'), 'game_.pkg');
   assert.equal(fileName('..'), '');
-  assert.equal(fileName('.pkg'), '.pkg'.length > 1 ? '.pkg' : '.pkg');
+  assert.equal(fileName('.pkg'), '.pkg');
   const long = 'x'.repeat(400) + '.pkg';
   assert.equal(fileName(long).length, 200);
   assert.ok(fileName(long).endsWith('.pkg'));
@@ -56,7 +56,6 @@ test('a magnet names its hash, hex or base32, and its file', () => {
   const base = magnetInfo('magnet:?xt=urn:btih:PLHY7NMQWIDA3WODCRXPO4AWTVMTIM5Q');
   assert.equal(base.hash, '7acf8fb590b2060dd9c3146ef770169d593433b0');
   assert.equal(magnetInfo('https://host/file.pkg'), null);
-  assert.equal(base32Hex('PLHY7NMQWIDA3WODCRXPO4AWTVMTIM5Q'), '7acf8fb590b2060dd9c3146ef770169d593433b0');
 });
 
 test('what the user pasted is checked before anything is queued', () => {

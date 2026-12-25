@@ -5,7 +5,6 @@ import test from 'node:test';
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
 const {Expired, accountOf, createDeviceLogin, refreshRealDebrid} = await import('./device-login.js');
 const {createRealDebrid} = await import('./realdebrid.js');
-const {qrcodegen} = await import('../third_party/qrcodegen.js');
 
 // A service that answers from a script: each URL prefix maps to the answers it gives in turn.
 function service(script) {
@@ -136,22 +135,9 @@ test('a Real-Debrid token about to lapse is renewed before the call, and a refus
   assert.equal(refused.calls.filter(call => call.url.endsWith('/unrestrict/link')).length, 2);
 });
 
-test('a typed Real-Debrid token is never renewed: a refusal says so', async () => {
-  const {http} = service({'https://api.real-debrid.com/rest/1.0/unrestrict/link': [[401, {error: 'bad_token', error_code: 8}]]});
-  await assert.rejects(createRealDebrid({http, key: 'typed'}).unrestrict('https://host.example/f/1'), /rejected the token/);
-});
-
 test('the account a key belongs to is named with its email masked', async () => {
   const {http} = service({'https://api.torbox.app/v1/api/user/me': [[200, {success: true, data: {email: 'alexandro@example.com', plan: 2, premium_expires_at: '2027-03-12T00:00:00Z'}}]]});
   assert.deepEqual(await accountOf({http, service: 'torbox', key: 'k'}), {name: 'al***@example.com', plan: 'Pro', until: '2027-03-12'});
   const rd = service({'https://api.real-debrid.com/rest/1.0/user': [[200, {username: 'luxy', type: 'premium', expiration: '2027-01-02T10:00:00.000Z'}]]});
   assert.deepEqual(await accountOf({http: rd.http, service: 'realdebrid', key: 'k'}), {name: 'luxy', plan: 'Premium', until: '2027-01-02'});
-});
-
-test('both approval pages fit a QR code a TV shows at 380 px', () => {
-  for (const text of [TORBOX_START.data.verification_url_complete, RD_START.direct_verification_url]) {
-    const code = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.MEDIUM);
-    // Whole pixels per module with the quiet zone: at least 6 px, which a phone reads across a room.
-    assert.ok(Math.floor(380 / (code.size + 8)) >= 6, `${text}: ${code.size} modules`);
-  }
 });

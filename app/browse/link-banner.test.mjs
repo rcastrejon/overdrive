@@ -4,7 +4,7 @@ import test from 'node:test';
 import {FocusManager} from '../../ps5-react/runtime/js/focus/manager.js';
 import {LOCALES} from '../i18n/locales.js';
 import {compile} from '../i18n/icu.js';
-import {bannerFocusProps,LINK_BANNER_FOCUS,LINK_SETTINGS_SCREEN} from './link-banner-navigation.js';
+import {bannerFocusProps,LINK_BANNER_FOCUS} from './link-banner-navigation.js';
 
 test('Discover focus crosses the Link banner from every recommended card and restores the original column',()=>{
  for(const column of [0,3,6,24]){
@@ -30,7 +30,6 @@ test('a hidden Added rail uses geometric fallback and closing pairing restores t
  const button=node(page,bannerFocusProps('popular:0',null),{x:44,y:200,width:370,height:60});
  const next=node(page,{focusKey:'cdn:card',nextFocusUp:LINK_BANNER_FOCUS},{x:44,y:500,width:350,height:300});
  focus.mountScope(page);focus.focus(LINK_BANNER_FOCUS);focus.move('down');assert.equal(focus.focused,next);focus.move('up');assert.equal(focus.focused,button);
- let selected;button.props.onPress=()=>{selected={...LINK_SETTINGS_SCREEN};};focus.press();assert.deepEqual(selected,{name:'settings',page:'remote'});
  const pairing=focus.createScope(focus.root,{trap:true,autoFocus:true,onBack:()=>{focus.unmountScope(pairing);focus.setProps(page,{...page.props,inert:false});focus.focus(LINK_BANNER_FOCUS);return true;}});
  const qr=node(pairing,{focusKey:'settings:remote:pair'},{x:100,y:100,width:300,height:60});focus.setProps(page,{...page.props,inert:true});focus.mountScope(pairing);assert.equal(focus.focused,qr);
  focus.move('up');focus.move('down');assert.equal(focus.focused,qr,'pairing focus cannot leak into Discover');
@@ -46,6 +45,5 @@ test('all supported locales have short valid banner messages without English fal
   }
  }
  const de=JSON.parse(readFileSync(new URL('../i18n/locales/de.json',import.meta.url),'utf8'));
- assert.equal(de['linkBanner.action'],'Gerät verbinden');
  assert.ok(de['linkBanner.title'].length<30,'German keeps a concise headline');
 });

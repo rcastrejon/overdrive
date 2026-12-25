@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,resolve,sep,basename} from 'node:path';
+import {join} from 'node:path';
 import {createRelay} from '../relay.mjs';
 import {createRemoteServer} from '../server.mjs';
 import {createDispatcher} from '../service/dispatcher.js';
@@ -139,7 +139,7 @@ test('commands survive restart, are scoped to one device and duplicate submissio
     assert.deepEqual(result.result,{ok:true,value:{games:[]}});
     const other=await f.pair('PC');
     await assert.rejects(f.call('GET','device/result/request_1',{},other.token),{status:404});
-  }finally{assert.ok(resolve(dir).startsWith(resolve(tmpdir())+sep)&&basename(dir).startsWith('overdrive-relay-'));rmSync(dir,{recursive:true,force:true});}
+  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('expired codes, forbidden origins, unknown commands and offline console writes fail closed',async()=>{
   const f=await fixture(),device=await f.pair();

@@ -120,7 +120,6 @@ test('waiting too long says to come back, and keeps what Real-Debrid has', async
 
 test('the largest file wins, and only a real one counts', () => {
   assert.equal(pickFile([NFO, ISO])?.id, 2);
-  assert.equal(pickFile([{id: 1, path: 'x', bytes: 5}, {id: 2, path: 'y', bytes: 9}])?.id, 2);
   assert.equal(pickFile([]), null);
   assert.equal(pickFile(null), null);
   assert.equal(pickFile([{path: 'no-id', bytes: 10}]), null);

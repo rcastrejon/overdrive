@@ -269,6 +269,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
     // one, a package the console takes from the app is served by the app itself.
     helper = null,
     streamWatchMs = 30000,
+    serveWatchMs = 3e3,
     wait = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms))
   }) {
     const legacy = `${dataDir}/overdrive/downloads.json`;
@@ -448,7 +449,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
         look().catch((error2) => console.log(`[download-queue] serving watch: ${error2.message}`)).finally(() => {
           busy = false;
         });
-      }, 3e3);
+      }, serveWatchMs);
       serveTimer.unref?.();
     };
     // After a restart: every link still being fetched is served again, on its own token and port, by
@@ -1239,7 +1240,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
         });
         await task.done;
         // A "binary" source is what its headers say it is: those it must have (finishedHeaders).
-        if (job2.artifact.nextAction === "downloaded") route(job2, archives?.inspect && await (job2.release.format === "binary" ? finishedHeaders : optionalHeaders)(archives, [job2.downloadDestination], "downloaded"));
+        if (job2.artifact.nextAction === "downloaded") route(job2, archives?.inspect && await (job2.release.format === "binary" ? finishedHeaders : optionalHeaders)(archives, [job2.downloadDestination], "downloaded", { wait }));
         job2.state = job2.artifact.nextAction === "shadowmount" ? "downloaded" : job2.artifact.nextAction === "downloaded" ? "file-downloaded" : job2.artifact.nextAction;
         job2.written = job2.total || job2.written;
         job2.bytesPerSecond = 0;

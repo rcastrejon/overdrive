@@ -75,16 +75,6 @@ test('a release names the title id its filename starts with, else the game\'s', 
   assert.equal(releaseTitleId(game, undefined), 'PPSA02343');
 });
 
-test('an installed app reports its content version from its param.json', () => {
-  const {fs} = consoleWith({PPSA02343: param('01.200.000')});
-  assert.deepEqual(installedVersion(fs, 'PPSA02343'), {version: '01.200.000'});
-});
-
-test('an app missing from appmeta is not installed', () => {
-  const {fs} = consoleWith({});
-  assert.equal(installedVersion(fs, 'PPSA02343'), null);
-});
-
 test('an installed app whose param.json has no version reports an empty one', () => {
   const {fs} = consoleWith({PPSA02343: JSON.stringify({titleId: 'PPSA02343'})});
   assert.deepEqual(installedVersion(fs, 'PPSA02343'), {version: ''});

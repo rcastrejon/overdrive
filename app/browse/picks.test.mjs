@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import {register} from 'node:module';
 import test from 'node:test';
-import {FAMOUS, FIRST_FEATURED, selectFeatured} from './picks.js';
-import {games} from '../data/catalog.js';
+
+register(new URL('../state/download-queue-test-loader.mjs', import.meta.url), import.meta.url);
+const {FAMOUS, FIRST_FEATURED, selectFeatured} = await import('./picks.js');
+const {games} = await import('../data/catalog.js');
 
 test('GTA VI opens the real catalog hero across random selections, without duplicates', () => {
   for (let attempt = 0; attempt < 50; attempt++) {

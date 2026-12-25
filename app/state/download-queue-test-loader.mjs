@@ -13,3 +13,9 @@ export async function resolve(specifier, context, nextResolve) {
   if (specifier === 'react') return {url: react, shortCircuit: true};
   return nextResolve(specifier, context);
 }
+
+// The bundler turns an imported image into its name; plain Node cannot load one.
+export async function load(url, context, nextLoad) {
+  if (url.endsWith('.png')) return {format: 'module', source: `export default ${JSON.stringify(url.split('/').pop())};`, shortCircuit: true};
+  return nextLoad(url, context);
+}

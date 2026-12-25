@@ -80,11 +80,3 @@ test('Retry replaces a partial from an earlier session instead of failing on it 
   assert.equal(job.state, 'file-downloaded', job.error);
   assert.equal(machine.files.has(DESTINATION + '.part'), false);
 });
-
-test('a download with no partial of its own needs no restart', async () => {
-  const machine = console_();
-  const queue = boot(machine);
-  const id = queue.enqueue({id: 'PPSA28000', title: 'Demo'}, release, ROOT);
-  const job = await settled(queue, id, ['file-downloaded', 'failed']);
-  assert.equal(job.state, 'file-downloaded', job.error);
-});

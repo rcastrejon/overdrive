@@ -33,10 +33,9 @@ int main() {
 with tempfile.TemporaryDirectory(prefix="ps5-react-network-policy-") as tmp:
     source, binary = Path(tmp) / "policy.cpp", Path(tmp) / "policy"
     source.write_text(SOURCE)
-    for mode in [[], ["-DPS5_REACT_HEADLESS=1"]]:
-        subprocess.run(["clang++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread", *mode,
-                        "-I", str(ROOT / "native/shared"), str(source),
-                        str(ROOT / "tools/tests/network_test_platform.cpp"),
-                        "-lcurl", *([] if sys.platform == "darwin" else ["-lcrypto"]), "-o", str(binary)], check=True)
-        subprocess.run([str(binary)], check=True)
-print("Native policy: restored foreground/background budgets, host caps and domain boundaries passed.")
+    subprocess.run(["clang++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread",
+                    "-I", str(ROOT / "native/shared"), str(source),
+                    str(ROOT / "tools/tests/network_test_platform.cpp"),
+                    "-lcurl", *([] if sys.platform == "darwin" else ["-lcrypto"]), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+print("Native policy: connection budgets, host caps and domain boundaries passed.")

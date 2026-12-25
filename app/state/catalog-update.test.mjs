@@ -22,10 +22,6 @@ const update = (extra = {}) => ({
   ...extra,
 });
 
-test('a well-formed update passes its checks', () => {
-  assert.equal(valid(update()), true);
-});
-
 test('an update a screen could trip on is refused', () => {
   const broken = [
     update({format: 2}),

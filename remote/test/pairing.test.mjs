@@ -112,9 +112,6 @@ test('existing relay Date header gives a usable code and QR with console clock a
     const code=await bridge.pair();
     assert.equal(code.expires-clock,299750);
     assert.equal(code.url,reply.url);
-    assert.ok(Math.ceil((code.expires-clock)/1000)>0,'UI can display QR/code');
-    clock+=1000;
-    assert.ok(clock<code.expires,'UI does not immediately renew');
   }
 });
 

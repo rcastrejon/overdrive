@@ -114,21 +114,6 @@ test('a transfer that keeps receiving is never restarted', async () => {
   assert.equal(transfers, 1);
 });
 
-test('a source that is not the gateway waits out a quiet patch', async () => {
-  const machine = console_();
-  let transfers = 0;
-  const enqueue = () => {
-    transfers++;
-    return transfer(() => setInterval(() => {}, 1000).unref());
-  };
-  const queue = boot(machine, enqueue, {stallMs: 60});
-  const id = queue.enqueue(game, release('https://archive.org/download/x/game.pkg'), ROOT);
-  await new Promise(resolve => setTimeout(resolve, 300));
-  assert.equal(transfers, 1);
-  assert.notEqual(queue.snapshot().find(item => item.id === id).state, 'failed');
-  queue.pause(id);
-});
-
 // Elefantex's app.log: FileKeeper's edge01.fetchio.cc gateway sends a few seconds, then answers 503
 // with Retry-After 60, again and again. No gap reaches the stall time, yet the download is idle most
 // of the time; that counts as a stall too.

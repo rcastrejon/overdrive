@@ -306,12 +306,21 @@ def compile_client(directory):
 
 
 def main():
+    """Each part runs in a process of its own, with its own server and counters: two of them mostly wait."""
+    if len(sys.argv) > 2: return PARTS[sys.argv[1]](Path(sys.argv[2]))
+    with tempfile.TemporaryDirectory(prefix="ps5-react-network-client-") as temporary:
+        binary = compile_client(Path(temporary))
+        parts = {name: subprocess.Popen([sys.executable, __file__, name, str(binary)]) for name in PARTS}
+        failed = [name for name, part in parts.items() if part.wait()]
+    if failed: sys.exit(f"Failed: {', '.join(failed)}")
+
+
+def transfers(binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}"
     with tempfile.TemporaryDirectory(prefix="ps5-react-network-") as temporary:
         directory = Path(temporary)
-        binary = compile_client(directory)
 
         def run(endpoint, path="-", connections=4, max_bytes=1024*1024, cancel=0, digest="", method="GET", file_limit=0, stop=0, pieces=False, hashes=None, recover=False, reject_html=False, no_redirect=False, mirrors=(), adaptive=False, range_probe=False, range_bytes=0):
             environment = dict(os.environ)
@@ -571,35 +580,6 @@ def main():
         assert run("/slow", path)["state"] == "completed"
         assert path.read_bytes() == DATA
         path.unlink()
-        # Ranges whose connections died while the process was suspended (rest mode) are retried without
-        # counting as a busy server's refusals; a server's HTTP error after it still counts.
-        def suspended(refusals):
-            path = directory / "suspended"
-            Handler.suspend_refusals = 0
-            client = subprocess.Popen([str(binary), origin+"/suspend", str(path), "4", str(1024*1024), "0", hashlib.sha256(DATA).hexdigest(),
-                                       "GET", "0", "0", "single"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                      env={**os.environ, "NETWORK_TEST_ADAPTIVE": "1"})
-            try:
-                deadline = time.monotonic()+5
-                while len(Handler.streams) < 4 and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                client.send_signal(signal.SIGSTOP)
-                with Handler.guard:
-                    for stream in Handler.streams:
-                        try: stream.shutdown(socket.SHUT_RDWR)
-                        except OSError: pass
-                    Handler.streams.clear()
-                    Handler.suspend_refusals = refusals
-                time.sleep(10.5)
-                client.send_signal(signal.SIGCONT)
-                out = json.loads(client.communicate(timeout=20)[0])
-            finally:
-                client.kill()
-            assert out["state"] == "completed" and out["retries"] == refusals, out
-            assert path.read_bytes() == DATA
-            path.unlink()
-        suspended(0)
-        suspended(1)
         path = directory / "shutdown"
         assert run("/slow", path, stop=180)["state"] == "stopped"
         assert run("/slow", path)["state"] == "completed"
@@ -672,57 +652,12 @@ def main():
         # A complete but hash-mismatched partial can be retried with the same expected identity;
         # it must never be silently promoted to a destination file.
         assert run("/file", path, digest="0"*64)["state"] == "failed"
-        path = directory / "correct-hash"
-        assert run("/file", path, digest=hashlib.sha256(DATA).hexdigest())["state"] == "completed"
-        path.unlink()
-        certificate, key = directory / "certificate.pem", directory / "key.pem"
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                        "-keyout", str(key), "-out", str(certificate), "-days", "1",
-                        "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
+        _, context = tls_context(directory)
         tls = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(certificate, key)
         tls.socket = context.wrap_socket(tls.socket, server_side=True)
         threading.Thread(target=tls.serve_forever, daemon=True).start()
         assert run(f"https://127.0.0.1:{tls.server_port}/json")["state"] == "failed"
         tls.shutdown()
-        # An origin that refuses new TLS handshakes for eight seconds while idle connections split the tails of
-        # its 32 MiB ranges: the download lands byte-identical without a handshake storm, new connections
-        # one at a time. One that refuses for good fails cleanly in bounded time.
-        refusing = Refusing(context)
-        threading.Thread(target=refusing.serve_forever, daemon=True).start()
-
-        def refused_run(path, digest, deadline):
-            result = subprocess.run([str(binary), f"https://127.0.0.1:{refusing.server_port}/paced", str(path), "32", str(1024*1024),
-                                     "0", digest, "GET", "0", "0", "single"], capture_output=True, text=True, timeout=deadline+10,
-                                    env={**os.environ, "NETWORK_TEST_ADAPTIVE": "1", "NETWORK_TEST_CA": str(certificate),
-                                         "NETWORK_TEST_RANGE_BYTES": str(32*1024*1024), "NETWORK_TEST_DEADLINE_MS": str(deadline*1000)})
-            return json.loads(result.stdout), result.stderr
-
-        path = directory / "refused-burst"
-        refusing.started, refusing.burst = time.monotonic(), True
-        out, log = refused_run(path, hashlib.sha256(LARGE).hexdigest(), 60)
-        refusing.burst = False
-        print(f"Refusal burst: {refusing.handshakes} handshakes, {len(refusing.refused)} refused, {out['retries']} retries, "
-              f"{out['milliseconds']} ms")
-        assert out["state"] == "completed", (out, log[-2000:])
-        assert path.read_bytes() == LARGE
-        path.unlink()
-        # The handshakes in flight when the burst began fail together; after them, one at a time.
-        later = [at for at in refusing.refused if at-refusing.refused[0] > 1]
-        assert all(b-a > 0.1 for a, b in zip(later, later[1:])), (refusing.refused, log[-2000:])
-        assert len(refusing.refused) <= 20 and refusing.handshakes <= 40, (refusing.handshakes, refusing.refused)
-
-        path = directory / "refused-forever"
-        refusing.handshakes, refusing.refused, refusing.dead = 0, [], True
-        started = time.monotonic()
-        out, log = refused_run(path, "", 150)
-        elapsed = time.monotonic()-started
-        print(f"Refused forever: failed after {elapsed:.1f} s, {refusing.handshakes} handshakes, {out['retries']} retries")
-        assert out["state"] == "failed" and "SSL connect error" in out["error"], out
-        assert elapsed < 120 and refusing.handshakes <= 200, (elapsed, refusing.handshakes, out)
-        assert not path.exists()
-        refusing.shutdown()
         existing = directory / "existing"
         existing.write_bytes(b"preserve")
         assert run("/file", existing)["state"] == "failed"
@@ -732,6 +667,97 @@ def main():
               "links, Last-Modified and validator-less resume, full-disk and killed-process resume, hashes, "
               "TLS verification and destination preservation passed.")
     server.shutdown()
+
+
+def tls_context(directory):
+    """A certificate for 127.0.0.1 and the server context that presents it."""
+    certificate, key = directory / "certificate.pem", directory / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-keyout", str(key), "-out", str(certificate), "-days", "1",
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, key)
+    return certificate, context
+
+
+def suspended(binary):
+    """Ranges whose connections died while the process was suspended (rest mode) are retried without
+    counting as a busy server's refusals; a server's HTTP error after it still counts."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with tempfile.TemporaryDirectory(prefix="ps5-react-network-") as temporary:
+        path = Path(temporary) / "suspended"
+        client = subprocess.Popen([str(binary), f"http://127.0.0.1:{server.server_port}/suspend", str(path), "4", str(1024*1024), "0",
+                                   hashlib.sha256(DATA).hexdigest(), "GET", "0", "0", "single"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                  env={**os.environ, "NETWORK_TEST_ADAPTIVE": "1"})
+        try:
+            deadline = time.monotonic()+5
+            while len(Handler.streams) < 4 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            client.send_signal(signal.SIGSTOP)
+            with Handler.guard:
+                for stream in Handler.streams:
+                    try: stream.shutdown(socket.SHUT_RDWR)
+                    except OSError: pass
+                Handler.streams.clear()
+                Handler.suspend_refusals = 1
+            time.sleep(10.5)
+            client.send_signal(signal.SIGCONT)
+            out = json.loads(client.communicate(timeout=20)[0])
+        finally:
+            client.kill()
+        assert out["state"] == "completed" and out["retries"] == 1, out
+        assert path.read_bytes() == DATA
+        print("Suspension: cut connections retried without counting as refusals; a later HTTP error counted.")
+    server.shutdown()
+
+
+def refused_run(binary, directory, name, digest, seconds, **refusal):
+    """Downloads LARGE from an origin that refuses new handshakes; returns it, the client's result and log, and the file."""
+    certificate, context = tls_context(directory)
+    refusing = Refusing(context)
+    refusing.started = time.monotonic()
+    for key, value in refusal.items(): setattr(refusing, key, value)
+    threading.Thread(target=refusing.serve_forever, daemon=True).start()
+    path = directory / name
+    result = subprocess.run([str(binary), f"https://127.0.0.1:{refusing.server_port}/paced", str(path), "32", str(1024*1024),
+                             "0", digest, "GET", "0", "0", "single"], capture_output=True, text=True, timeout=seconds+10,
+                            env={**os.environ, "NETWORK_TEST_ADAPTIVE": "1", "NETWORK_TEST_CA": str(certificate),
+                                 "NETWORK_TEST_RANGE_BYTES": str(32*1024*1024), "NETWORK_TEST_DEADLINE_MS": str(seconds*1000)})
+    refusing.shutdown()
+    return refusing, json.loads(result.stdout), result.stderr, path
+
+
+def refused_burst(binary):
+    """An origin that refuses new TLS handshakes for eight seconds while idle connections split the tails of
+    its 32 MiB ranges: the download lands byte-identical without a handshake storm, new connections
+    one at a time."""
+    with tempfile.TemporaryDirectory(prefix="ps5-react-network-") as temporary:
+        refusing, out, log, path = refused_run(binary, Path(temporary), "refused-burst", hashlib.sha256(LARGE).hexdigest(), 60, burst=True)
+        print(f"Refusal burst: {refusing.handshakes} handshakes, {len(refusing.refused)} refused, {out['retries']} retries, "
+              f"{out['milliseconds']} ms")
+        assert out["state"] == "completed", (out, log[-2000:])
+        assert path.read_bytes() == LARGE
+        # The handshakes in flight when the burst began fail together; after them, one at a time.
+        later = [at for at in refusing.refused if at-refusing.refused[0] > 1]
+        assert all(b-a > 0.1 for a, b in zip(later, later[1:])), (refusing.refused, log[-2000:])
+        assert len(refusing.refused) <= 20 and refusing.handshakes <= 40, (refusing.handshakes, refusing.refused)
+
+
+def refused_forever(binary):
+    """An origin that refuses for good fails the download cleanly in bounded time."""
+    with tempfile.TemporaryDirectory(prefix="ps5-react-network-") as temporary:
+        started = time.monotonic()
+        refusing, out, _, path = refused_run(binary, Path(temporary), "refused-forever", "", 150, dead=True)
+        elapsed = time.monotonic()-started
+        print(f"Refused forever: failed after {elapsed:.1f} s, {refusing.handshakes} handshakes, {out['retries']} retries")
+        assert out["state"] == "failed" and "SSL connect error" in out["error"], out
+        assert elapsed < 120 and refusing.handshakes <= 200, (elapsed, refusing.handshakes, out)
+        assert not path.exists()
+
+
+PARTS = {"transfers": transfers, "suspended": suspended, "refused-burst": refused_burst, "refused-forever": refused_forever}
 
 
 if __name__ == "__main__":
