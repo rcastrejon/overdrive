@@ -136,7 +136,7 @@ import { linkInput } from './link-download.js';
       }
     }
 
-    /** Hands the input to Premiumize and waits for the file; resolves to what addLink() needs. */
+    /** Hands the input to Premiumize and waits for the file; resolves to what linkRelease() needs. */
     async function prepare(input, { onProgress, signal } = {}) {
       const parsed = linkInput(input);
       const src = parsed.value;

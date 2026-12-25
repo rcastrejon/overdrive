@@ -220,7 +220,7 @@ import { linkInput } from './link-download.js';
       return data;
     }
 
-    /** Hands the input to TorBox and waits for the file; resolves to what addLink() needs. */
+    /** Hands the input to TorBox and waits for the file; resolves to what linkRelease() needs. */
     async function prepare(input, { onProgress, signal } = {}) {
       const created = await create(input, { signal });
       console.log(`[torbox] added ${created.kind} ${created.id}; waiting for the file`);
