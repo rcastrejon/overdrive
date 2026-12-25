@@ -8,8 +8,15 @@
 import { linkInput } from './link-download.js';
 
   var API = "https://api.torbox.app";
-  var TORRENTS = "/v1/api/torrents";
-  var WEB = "/v1/api/webdl";
+  // What TorBox keeps, by kind: its endpoints, and the parameter that names an item to them.
+  var KINDS = {
+    torrent: { path: "/v1/api/torrents", idParam: "torrent_id" },
+    web: { path: "/v1/api/webdl", idParam: "web_id" },
+    usenet: { path: "/v1/api/usenet", idParam: "usenet_id" }
+  };
+  // Http's own limit. A thousand items without their files are about 1 MB, and one item with
+  // thousands of files can be as much.
+  var LIBRARY_BYTES = 4 * 1024 * 1024;
   // A cached file is ready in a second or two; one TorBox has to fetch waits this long at most,
   // then the user can add it again later (TorBox keeps fetching it in the meantime).
   var WAIT_MS = 30 * 60e3;
@@ -24,6 +31,8 @@ import { linkInput } from './link-download.js';
     return /PLAN_RESTRICTED|not available on your plan/i.test(text);
   }
 
+  class PlanRestricted extends Error {}
+
   function message(json, status) {
     const detail = json && typeof json.detail === "string" ? json.detail.trim() : "";
     const error = json && typeof json.error === "string" ? json.error : "";
@@ -37,11 +46,16 @@ import { linkInput } from './link-download.js';
     return detail || (error ? `TorBox: ${error}.` : `TorBox answered HTTP ${status}.`);
   }
 
+  function refusal(json, status) {
+    const text = message(json, status);
+    return planRestricted(json) ? new PlanRestricted(text) : new Error(text);
+  }
+
   // The torrent or web download an answer names, whatever the endpoint calls it.
   function createdId(kind, data) {
     const item = Array.isArray(data) ? data[0] : data;
     if (!item || typeof item !== "object") return null;
-    const id = kind === "torrent" ? item.torrent_id ?? item.id : item.web_id ?? item.webdownload_id ?? item.id;
+    const id = item[KINDS[kind].idParam] ?? item.webdownload_id ?? item.id;
     return Number.isSafeInteger(id) && id > 0 ? id : null;
   }
 
@@ -83,14 +97,55 @@ import { linkInput } from './link-download.js';
     return cut || text;
   }
 
+  // An item of the account as the library lists it. `download_finished` stays true for one TorBox has
+  // since dropped from its servers, so only `download_present` makes it ready; `progress` is null when
+  // nothing more is coming. The date stays TorBox's ISO text: the console's engine has no Date.parse.
+  function libraryItem(kind, item) {
+    const isReady = item.download_present === true;
+    const stopped = item.download_finished === true || Boolean(failed(item));
+    return {
+      key: `${kind}:${item.id}`,
+      kind,
+      id: item.id,
+      name: String(item.name ?? ""),
+      sizeBytes: Number(item.size) || 0,
+      addedAt: String(item.created_at ?? ""),
+      ready: isReady,
+      progress: isReady ? 1 : stopped ? null : Number(item.progress) || 0
+    };
+  }
+
+  /**
+   * The file a library URL stands for ({ kind, id, fileId }), or null for any other URL. files() gives
+   * these instead of download links, which carry the key and stop working hours later.
+   */
+  function fileReference(url) {
+    const match = /^https:\/\/api\.torbox\.app(\/v1\/api\/[a-z]+)\/requestdl\?([a-z_]+)=([1-9]\d{0,14})&file_id=(\d{1,15})$/.exec(url ?? "");
+    const kind = match && Object.keys(KINDS).find((name) => KINDS[name].path === match[1] && KINDS[name].idParam === match[2]);
+    return kind ? { kind, id: Number(match[3]), fileId: Number(match[4]) } : null;
+  }
+
   function createTorbox({ http, key, wait = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms)), now = Date.now, timeoutMs = WAIT_MS }) {
     if (!key) throw new Error("TorBox is not set up.");
 
-    async function call(path, { method = "GET", form, signal } = {}) {
+    const redact = (text) => String(text).split(key).join("***").split(encodeURIComponent(key)).join("***");
+
+    // A network error may name the URL, and requestdl's carries the key.
+    async function call(path, options) {
+      try {
+        return await send(path, options);
+      } catch (error) {
+        const text = redact(error.message);
+        if (text === error.message) throw error;
+        throw Object.assign(new Error(text), { name: error.name });
+      }
+    }
+
+    async function send(path, { method = "GET", form, signal, maxBytes = 1024 * 1024 } = {}) {
       const response = await http.request(API + path, {
         method,
         signal,
-        maxBytes: 1024 * 1024,
+        maxBytes,
         headers: {
           Authorization: `Bearer ${key}`,
           ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {})
@@ -107,13 +162,13 @@ import { linkInput } from './link-download.js';
       // that fails says only "Conversion failed" to the user (catalog-torbox.js). Log the endpoint
       // without its query (requestdl carries the key there) and the body without the key in it.
       if (!response.ok || json?.success === false)
-        console.log(`[torbox] ${path.split("?")[0]}: HTTP ${response.status} ${String(text).split(key).join("***").slice(0, 300)}`);
+        console.log(`[torbox] ${path.split("?")[0]}: HTTP ${response.status} ${redact(text).slice(0, 300)}`);
       // Whatever the body says, these two are the key — unless the plan is the one refusing it.
       if (response.status === 401 || response.status === 403)
-        throw new Error(planRestricted(json) ? message(json, response.status)
-          : "TorBox rejected the API key. Enter it again in the download settings.");
+        throw planRestricted(json) ? refusal(json, response.status)
+          : new Error("TorBox rejected the API key. Enter it again in the download settings.");
       if (!json || typeof json !== "object") throw new Error(`TorBox answered HTTP ${response.status}.`);
-      if (!json.success) throw new Error(message(json, response.status));
+      if (!json.success) throw refusal(json, response.status);
       return json.data;
     }
 
@@ -122,19 +177,19 @@ import { linkInput } from './link-download.js';
     async function create(input, { signal } = {}) {
       const parsed = linkInput(input);
       if (parsed.kind === "magnet") {
-        const data = await call(`${TORRENTS}/createtorrent`, { method: "POST", form: `magnet=${encodeURIComponent(parsed.value)}`, signal });
+        const data = await call(`${KINDS.torrent.path}/createtorrent`, { method: "POST", form: `magnet=${encodeURIComponent(parsed.value)}`, signal });
         const id = createdId("torrent", data);
         if (!id) throw new Error("TorBox took the magnet but named no torrent.");
         return { kind: "torrent", id };
       }
-      const data = await call(`${WEB}/createwebdownload`, { method: "POST", form: `link=${encodeURIComponent(parsed.value)}`, signal });
+      const data = await call(`${KINDS.web.path}/createwebdownload`, { method: "POST", form: `link=${encodeURIComponent(parsed.value)}`, signal });
       const id = createdId("web", data);
       if (!id) throw new Error("TorBox took the link but named no download.");
       return { kind: "web", id };
     }
 
     async function status({ kind, id }, { signal } = {}) {
-      const data = await call(`${kind === "torrent" ? TORRENTS : WEB}/mylist?id=${id}`, { signal });
+      const data = await call(`${KINDS[kind].path}/mylist?id=${id}`, { signal });
       return listItem(kind, data);
     }
 
@@ -159,8 +214,8 @@ import { linkInput } from './link-download.js';
 
     // The direct link to one file, valid for a few hours and carrying the key.
     async function link({ kind, id }, file, { signal } = {}) {
-      const query3 = kind === "torrent" ? `torrent_id=${id}` : `web_id=${id}`;
-      const data = await call(`${kind === "torrent" ? TORRENTS : WEB}/requestdl?token=${encodeURIComponent(key)}&${query3}&file_id=${file.id}`, { signal });
+      const { path, idParam } = KINDS[kind];
+      const data = await call(`${path}/requestdl?token=${encodeURIComponent(key)}&${idParam}=${id}&file_id=${file.id}`, { signal });
       if (typeof data !== "string" || !/^https?:\/\//.test(data)) throw new Error("TorBox gave no download link for the file.");
       return data;
     }
@@ -177,7 +232,47 @@ import { linkInput } from './link-download.js';
       return { url, filename, sizeBytes: Number(file.size) || 0 };
     }
 
-    return { create, status, prepare };
+    async function listed(kind, signal) {
+      const data = await call(`${KINDS[kind].path}/mylist?bypass_cache=true&files=false&limit=1000`, { signal, maxBytes: LIBRARY_BYTES });
+      return (Array.isArray(data) ? data : []).filter((item) => Number.isSafeInteger(item?.id)).map((item) => libraryItem(kind, item));
+    }
+
+    /** Everything in the account, newest first. */
+    async function library({ signal } = {}) {
+      const restricted = [];
+      const lists = await Promise.all(Object.keys(KINDS).map((kind) => listed(kind, signal).catch((error) => {
+        if (!(error instanceof PlanRestricted)) throw error;
+        restricted.push(error);
+        return [];
+      })));
+      // A plan without one kind has nothing of it and the others still show; without any, it is the reason.
+      if (restricted.length === lists.length) throw restricted[0];
+      return lists.flat().sort((a, b) => a.addedAt < b.addedAt ? 1 : a.addedAt > b.addedAt ? -1 : 0);
+    }
+
+    /** The files of a library item, each with a keyless URL for direct(); none until TorBox has them. */
+    async function files({ kind, id }, { signal } = {}) {
+      const { path, idParam } = KINDS[kind];
+      const item = await call(`${path}/myitem?id=${id}&bypass_cache=true`, { signal, maxBytes: LIBRARY_BYTES });
+      if (!item) throw new Error("TorBox no longer has this download.");
+      if (item.download_present !== true || !Array.isArray(item.files)) return [];
+      return item.files.filter((file) => Number.isSafeInteger(file?.id)).map((file) => ({
+        name: file.short_name || baseName(file.name),
+        // Without the torrent's own folder, which every file in it shares.
+        folder: String(file.name ?? "").split("/").slice(1, -1).join("/"),
+        sizeBytes: Number(file.size) || 0,
+        url: `${API}${path}/requestdl?${idParam}=${id}&file_id=${file.id}`
+      }));
+    }
+
+    /** Exchanges a library file's URL for its download link. */
+    async function direct(url, { signal } = {}) {
+      const reference = fileReference(url);
+      if (!reference) throw new Error("Not a file of a TorBox account.");
+      return link(reference, { id: reference.fileId }, { signal });
+    }
+
+    return { create, status, prepare, library, files, direct };
   }
 
-export { baseName, createTorbox, createdId, pickFile, ready };
+export { baseName, createTorbox, createdId, fileReference, pickFile, ready };

@@ -20,11 +20,13 @@ import { qbittorrent as qbittorrentSettings, services as serviceSettings, setSer
 import { refreshRealDebrid } from '../state/device-login.js';
 import { useArchiveAccount } from '../state/archive-account.js';
 import { cancellation } from '../state/download-sources.js';
-import { addLink, linkInput } from '../state/link-download.js';
+import { addLink, addRelease, linkInput } from '../state/link-download.js';
+import { entryRelease } from '../state/debrid-library.js';
 import { createTorbox } from '../state/torbox.js';
 import { createRealDebrid } from '../state/realdebrid.js';
 import { createPremiumize } from '../state/premiumize.js';
 import { createQBittorrent } from '../state/qbittorrent.js';
+import { LibraryDialog } from './LibraryDialog.jsx';
 import { URLDialog } from './URLDialog.jsx';
 import { PhoneSetup } from './PhoneSetup.jsx';
 import { primaryKey } from './DownloadRow.jsx';
@@ -107,6 +109,9 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
   var DEBRID = ["torbox", "realdebrid", "premiumize"];
   // The ones linked from the phone with a QR code (device-login.js); the typed key stays beside it.
   var PHONE = ["torbox", "realdebrid"];
+  // The ones whose client lists what the account already has: picking one opens that list, which
+  // carries the link field and the setup in its header.
+  var LIBRARY = ["torbox"];
 
   // The guided setup behind a card: its own service's fields, the first time the card is pressed and
   // whenever the user asks to change them. What is already saved shows as it is; Continue goes on.
@@ -273,6 +278,17 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
     });
   }
 
+  // One client for as long as the list is open: this page draws again on every progress update.
+  function LibraryPicker({ service, onAdded, onLink, onSetup, onClose }) {
+    const t2 = useT();
+    const [client] = useState(() => preparer(service, serviceSettings()));
+    return /* @__PURE__ */ (0, jsx)(LibraryDialog, {
+      client, service, name: serviceName(t2, service),
+      add: (entry) => addRelease(downloadQueue(), entryRelease(entry), chosenRoot()),
+      onAdded, onLink, onSetup, onClose
+    });
+  }
+
   // The Archive.org account (2026-10-25): the collections' restricted items answer HTTP 401 unless
   // the app signs in (state/archive-account.js). It sits with the download services: the email and
   // the password are saved on the console, the cookies live for this launch only.
@@ -340,7 +356,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
     const account = useArchiveAccount();
     const { focusLater } = useNavActions();
     const [dialog, setDialog] = useState(null);
-    // { kind: "linkChoose" | "link" | "torrent" | "services" | "debrid" | "setup" | "ask" | "run" | "field" | "archive" | "archiveField", ... }
+    // { kind: "linkChoose" | "link" | "torrent" | "services" | "debrid" | "setup" | "ask" | "library" | "run" | "field" | "archive" | "archiveField", ... }
     // A URL dialog closes itself once its submit returns: a submit that opened the next dialog has
     // already replaced it by then, and this leaves that one alone.
     const closeIf = (kind) => setDialog((current) => current && current.kind === kind ? null : current);
@@ -395,9 +411,16 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
       setDialog(services.address ? { kind: "ask", service: "qbittorrent", next: next3 } : { kind: "setup", service: "qbittorrent", next: next3 });
     };
 
+    // Leaving the link field or the setup of a service with a library goes back to that library.
+    const libraryOf = (service) => LIBRARY.includes(service) && services[service] ? { kind: "library", service } : null;
+
     // One debrid service from the dialog: its key's setup the first time, its question after. Each
     // service keeps its own downloads, so none is ever used on another's behalf.
     const pick = (service) => {
+      if (LIBRARY.includes(service)) {
+        setDialog(libraryOf(service) ?? { kind: "setup", service, next: { kind: "library", service } });
+        return;
+      }
       const next3 = { kind: "debrid", service };
       setDialog(services[service] ? { kind: "ask", service, next: next3 } : { kind: "setup", service, next: next3 });
     };
@@ -458,7 +481,8 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         detail: t2("add.debridBody", { service: serviceName(t2, dialog.service) }),
         initial: "",
         submit: (value) => open("debrid", value, dialog.service),
-        onClose: () => closeIf("debrid")
+        // Closing also follows a submit, which has opened the next dialog by then.
+        onClose: () => setDialog((current) => current === dialog ? libraryOf(dialog.service) : current)
       }) : null,
       dialog && dialog.kind === "field" ? /* @__PURE__ */ (0, jsx)(URLDialog, {
         title: t2(`add.field.${dialog.field}`), detail: t2(`add.fieldBody.${dialog.field}`), initial: dialog.value,
@@ -473,7 +497,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         service: dialog.service,
         onField: (name) => field(name, dialog),
         onDone: () => setupDone(dialog.service, dialog.next),
-        onCancel: () => setDialog(null)
+        onCancel: () => setDialog(libraryOf(dialog.service))
       }) : null,
       dialog && dialog.kind === "setup" && !PHONE.includes(dialog.service) ? /* @__PURE__ */ (0, jsx)(SetupDialog, {
         service: dialog.service,
@@ -486,6 +510,16 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         onContinue: () => next2(dialog.next),
         onChange: () => setDialog({ kind: "setup", service: dialog.service, next: dialog.next }),
         onCancel: () => setDialog(null)
+      }) : null,
+      dialog && dialog.kind === "library" ? /* @__PURE__ */ (0, jsx)(LibraryPicker, {
+        service: dialog.service,
+        onAdded: (id) => {
+          setDialog(null);
+          focusLater(primaryKey(id));
+        },
+        onLink: () => setDialog({ kind: "debrid", service: dialog.service }),
+        onSetup: () => setDialog({ kind: "setup", service: dialog.service, next: dialog }),
+        onClose: () => setDialog(null)
       }) : null,
       dialog && dialog.kind === "run" ? /* @__PURE__ */ (0, jsx)(RunDialog, {
         route: dialog.route, value: dialog.value,
