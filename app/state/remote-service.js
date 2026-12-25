@@ -13,7 +13,17 @@ export function createServiceClient({fs,packages,notify=()=>{},now=Date.now,slee
   const mailbox=createMailbox(fs,DIRECTORY+'/ipc',diagnostics),listeners=new Set();
   let state=null,starting=null,serial=0,last='',failure='',expected=null,lastNotification='',replaced=false,replacementFailure='',pausedForReplacement=false;
   try{expected=JSON.parse(fs.readFile('/app0/overdrive-service.receipt.json')).identity;}catch{}
-  const fresh=()=>state&&now()-state.heartbeat<5000&&state.protocol===1;
+  // The service is alive while its heartbeat keeps changing, timed on this process's clock. The two
+  // clocks can disagree, so comparing them hides a download that is running. Only the first status
+  // read is judged by its own time, which tells a running service from the file a dead one left.
+  let beat=null,beatAt=0;
+  const readStatus=()=>{
+    const status=mailbox.status();
+    if(status&&status.heartbeat!==beat){beatAt=beat===null?Math.min(now(),status.heartbeat):now();beat=status.heartbeat;}
+    return status;
+  };
+  const alive=status=>!!status&&!status.stopped&&now()-beatAt<5000;
+  const fresh=()=>alive(state)&&state.protocol===1;
   const publish=()=>{for(const listener of listeners)listener(state);};
   /** An older build's service ignores this build's identity, so it is paused, asked to stop and replaced instead of blocking every action. */
   const busy=()=>pausedForReplacement?BUSY+' and resume your paused downloads in Downloads.':BUSY+'.';
@@ -25,7 +35,7 @@ export function createServiceClient({fs,packages,notify=()=>{},now=Date.now,slee
       if(old.awake===true) {
         const pauses=new Set(active.map(job=>{const id=nextId();mailbox.submit(id,'queue.pause',{values:[job.id]});return id;}));
         pausedForReplacement=active.length>0;
-        const settled=()=>{const status=mailbox.status();return !status||status.awake!==true||now()-status.heartbeat>=5000;};
+        const settled=()=>{const status=readStatus();return !status||status.awake!==true||!alive(status);};
         for(let waited=now();!settled();await sleep(100)){
           for(const id of pauses)if(mailbox.response(id))pauses.delete(id);
           if(now()-waited>=15000)throw new Error(busy());
@@ -34,16 +44,16 @@ export function createServiceClient({fs,packages,notify=()=>{},now=Date.now,slee
       }
       const id=nextId();mailbox.submit(id,'service.stop',{});
       for(let waited=now();;await sleep(100)) {
-        const reply=mailbox.response(id),status=mailbox.status();
+        const reply=mailbox.response(id),status=readStatus();
         if(reply&&!reply.ok){diagnostics.emit('service.stopRefused',{error:reply.error});throw new Error(busy());}
-        if(reply||!status||status.stopped||now()-status.heartbeat>=5000)break;
+        if(reply||!alive(status))break;
         if(now()-waited>=10000)throw new Error('The older Overdrive service did not stop. Restart your PS5, then reopen Overdrive.');
       }
     }catch(error){pausedForReplacement=false;replacementFailure=error.message;throw error;}
     diagnostics.emit('service.replaced',{durationMs:now()-started,jobs:active.length});
   }
   async function ensure({compatibleOnly=true,retry=false}={}){
-    state=mailbox.status()||state;
+    state=readStatus()||state;
     if(starting&&replaced)return starting;
     const older=compatibleOnly&&!replaced&&fresh()&&expected&&state.identity!==expected;
     if(fresh()&&!older) {
@@ -62,7 +72,7 @@ export function createServiceClient({fs,packages,notify=()=>{},now=Date.now,slee
       await packages.startService();
       diagnostics.emit('loader.ready',{durationMs:now()-started});
       for(let i=0;i<100;i++){
-        state=mailbox.status();if(fresh()){
+        state=readStatus();if(fresh()){
           if(compatibleOnly&&expected&&state.identity!==expected)throw new Error(MISMATCH);
           return;
         }
@@ -88,9 +98,9 @@ export function createServiceClient({fs,packages,notify=()=>{},now=Date.now,slee
     throw new Error('The service has not answered. Check Downloads before repeating this action.');
   }
   const timer=setInterval(()=>{
-    const next=mailbox.status();
-    if(next&&now()-next.heartbeat<5000){if(!state)diagnostics.emit('heartbeat.ready',{ageMs:now()-next.heartbeat,protocol:next.protocol});state=next;failure='';lastNotification='';const encoded=JSON.stringify(next);if(encoded!==last){last=encoded;publish();}}
-    else if(state){diagnostics.emit('heartbeat.lost',{ageMs:now()-state.heartbeat});state=null;publish();}
+    const next=readStatus();
+    if(alive(next)){const ageMs=now()-next.heartbeat;if(ageMs>=5000)diagnostics.emit('heartbeat.skewed',{ageMs},60000);if(!state)diagnostics.emit('heartbeat.ready',{ageMs:now()-next.heartbeat,protocol:next.protocol});state=next;failure='';lastNotification='';const encoded=JSON.stringify(next);if(encoded!==last){last=encoded;publish();}}
+    else if(state&&(next||!alive(state))){diagnostics.emit('heartbeat.lost',{ageMs:now()-state.heartbeat});state=null;publish();}
   },500);
   void ensure().catch(()=>{});
   return {request,ensure,dispose(){clearInterval(timer);listeners.clear();},get state(){return state;},get error(){return failure;},subscribe(listener){listeners.add(listener);listener(state);return()=>listeners.delete(listener);}};

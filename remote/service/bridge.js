@@ -62,14 +62,16 @@ export function createBridge({http,store,dispatcher,origin,delay=ms=>new Promise
         if(stopped||epoch!==generation)return;
         const pending=[];let resultBytes=0;
         for(const result of results){const bytes=JSON.stringify(result).length;if(resultBytes+bytes>512*1024)break;pending.push(result);resultBytes+=bytes;}
-        const currentSnapshot=dispatcher.snapshot();
-        const reply=await request('console/exchange',{...(lastSnapshot&&lastRevision?{delta:{base:lastRevision,patch:snapshotDelta(lastSnapshot,currentSnapshot)}}:{snapshot:currentSnapshot}),results:pending,wait:true,idleWait:true,catalogue:catalogueId});
+        const currentSnapshot=dispatcher.snapshot(),sentCatalogue=catalogueId;
+        const reply=await request('console/exchange',{...(lastSnapshot&&lastRevision?{delta:{base:lastRevision,patch:snapshotDelta(lastSnapshot,currentSnapshot)}}:{snapshot:currentSnapshot}),results:pending,wait:true,idleWait:true,catalogue:sentCatalogue});
         lastSnapshot=currentSnapshot;lastRevision=reply.snapshotRevision||'';
-        if(catalogueId&&reply.catalogueReady===false){catalogueId='';lastPublication=-Infinity;}
+        // The reply can be 20 seconds old: it says nothing of a catalogue uploaded since it was asked.
+        if(sentCatalogue&&reply.catalogueReady===false){catalogueId='';lastPublication=-Infinity;}
         if(reply.catalogueSupported&&dispatcher.catalogueManifest&&!publication&&now()-lastPublication>=300000){
           lastPublication=now();
           publication=(async()=>{
-            const manifest=dispatcher.catalogueManifest();let offset=0;
+            const manifest=await dispatcher.catalogueManifest();let offset=0;
+            if(stopped||epoch!==generation)return;
             let status=await request('console/catalogue',{revision:manifest.revision,total:manifest.rows.length});
             while(!stopped&&epoch===generation&&!status.ready&&status.retryMs===undefined){
               offset=status.offset||0;

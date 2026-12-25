@@ -1,7 +1,7 @@
 import {command,publicSnapshot,PROTOCOL} from '../protocol.js';
 import {createDiagnostics} from '../diagnostics.js';
 import {cataloguePage,catalogueHome,gameDetail} from '../catalogue.js';
-import {catalogueListing,catalogueDigest} from '../catalogue-manifest.js';
+import {catalogueListing,digestSteps} from '../catalogue-manifest.js';
 
 // No debrid service linked: nothing is asked and nothing goes through one.
 const NO_DEBRID={linked:()=>'',mode:()=>'ask',setMode(){},supports:()=>false,serviceFor:async()=>''};
@@ -96,5 +96,16 @@ export function createDispatcher({queue,listGames,getGame,editionsOf=game=>[game
     catch(error){diagnostics.error('command.failed',error,fields);result={id:value.id,ok:false,error:'The console could not complete this action. Refresh Downloads and try again.'};}
     journal.set(value.id,{state:'done',result});diagnostics.emit('command.complete',{...fields,ok:result.ok,durationMs:Date.now()-started});return result;
   }
-  return {snapshot,dispatch,catalogueManifest(){const rows=catalogueListing(listGames(),formatsOf);return {rows,revision:catalogueDigest(JSON.stringify(rows))};}};
+  // The library does not change while the service runs, so it is hashed once.
+  let revision='';
+  async function catalogueManifest() {
+    const rows=catalogueListing(listGames(),formatsOf);
+    if(!revision) {
+      const steps=digestSteps(JSON.stringify(rows));let step;
+      while(!(step=steps.next()).done)await new Promise(resolve=>setTimeout(resolve,0));
+      revision=step.value;
+    }
+    return {rows,revision};
+  }
+  return {snapshot,dispatch,catalogueManifest};
 }

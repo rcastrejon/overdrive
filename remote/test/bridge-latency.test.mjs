@@ -51,6 +51,28 @@ test('bridge publishes the canonical listing once and sends later snapshot delta
   }finally{bridge.stop();wake?.();}
 });
 
+test('an exchange sent before the catalogue was uploaded does not discard the upload',async()=>{
+  // The relay answers an exchange up to 20 s after it was sent, and the upload finishes meanwhile.
+  let answer,built=0;const exchanges=[],revision='a'.repeat(64);
+  const bridge=createBridge({origin:'https://relay.invalid',diagnostics:quiet,store:{get:key=>key==='relay'?{token:'test'}:null,set(){}},
+    dispatcher:{snapshot:()=>({}),catalogueManifest(){built++;return {revision,rows:[]};}},delay:async()=>{},
+    http:{async request(url,options){
+      const body=JSON.parse(options.body||'{}');let reply={devices:[]};
+      if(url.endsWith('/exchange')){
+        exchanges.push(body.catalogue);if(exchanges.length>1)await new Promise(resolve=>{answer=resolve;});
+        reply={commands:[],devices:[],catalogueSupported:true,catalogueReady:body.catalogue===revision,snapshotRevision:revision};
+      }
+      if(url.endsWith('/catalogue')){for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));reply={ready:true,revision};}
+      return {ok:true,status:200,json:async()=>reply};
+    }}});
+  bridge.start();
+  try{
+    await until(()=>exchanges.length===2);for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+    answer();await until(()=>exchanges.length===3);answer();await until(()=>exchanges.length===4);
+    assert.deepEqual(exchanges,['','',revision,revision]);assert.equal(built,1);
+  }finally{bridge.stop();answer?.();}
+});
+
 test('a failed result upload retains the result and uses backoff rather than spinning',async()=>{
   let wake,executed=0;const delays=[],exchanges=[];
   const bridge=createBridge({origin:'https://relay.invalid',diagnostics:quiet,store:{get:key=>key==='relay'?{token:'test'}:null,set(){}},
