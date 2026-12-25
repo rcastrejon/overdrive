@@ -21,7 +21,6 @@ import { Header } from './ui/Header.jsx';
 import { Legend } from './ui/Legend.jsx';
 import { SettingsScreen } from './ui/SettingsScreen.jsx';
 import { Splash } from './ui/Splash.jsx';
-import { UpdateDialog } from './ui/UpdateDialog.jsx';
 import { useInterfaceHaptics } from './ui/haptics.js';
 import { useInterfaceSounds } from './ui/sounds.js';
 import { useShowLibrary } from './ui/useSections.js';
@@ -88,8 +87,7 @@ import { games, twins } from './data/catalog.js';
             // fill the whole screen twice. `screen` lets the header's Down return to where it was left.
             /* @__PURE__ */ (0, jsx)(View, { style: immersive ? { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } : top.name === "downloads" || top.name === "files" ? { position: "absolute", left: 0, right: 0, top: 96, bottom: 0 } : { position: "absolute", left: 0, right: 0, top: 96, bottom: 60 }, children: /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "screen", children: /* @__PURE__ */ (0, jsx)(Screen, { screen: top }) }) }, key)
           ),
-          immersive ? null : /* @__PURE__ */ (0, jsx)(Legend, { screen: top.name }),
-          /* @__PURE__ */ (0, jsx)(UpdateDialog, {})
+          immersive ? null : /* @__PURE__ */ (0, jsx)(Legend, { screen: top.name })
         ] })
       ] })
     );
