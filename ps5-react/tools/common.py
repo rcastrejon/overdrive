@@ -255,7 +255,9 @@ def bundle(app, er):
     generated_config(config, output)
     package = er / "bridges/quickjs/js"
     if not (package / "node_modules").exists():
-        run(["npm", "ci", "--omit=optional"], cwd=package, log=ROOT / ".build/npm-upstream.log")
+        # esbuild's and resvg's native binaries are optional packages: omitting them leaves esbuild
+        # to its install script, which npm's ignore-scripts setting blocks.
+        run(["npm", "ci"], cwd=package, log=ROOT / ".build/npm-upstream.log")
     for layout in layouts(config):
         directory = layout_directory(output, layout)
         directory.mkdir(exist_ok=True)
