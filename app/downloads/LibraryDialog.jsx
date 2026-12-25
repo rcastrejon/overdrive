@@ -150,8 +150,8 @@ function ItemsView({ client, service, name, inert, onOpen, onLink, onSetup }) {
   </FocusScope>;
 }
 
-/** The files of an open item. `add` queues one entry and gives its job's id, or throws. */
-function FilePicker({ entries, add, onAdded, onBack }) {
+/** The files of an open item. `chooseWhere` settles where they download, or gives null to stay here; `add` queues one entry and gives its job's id, or throws. */
+function FilePicker({ entries, chooseWhere, add, onAdded, onBack }) {
   const t = useT();
   const only = entries.length === 1;
   const [{ picked, error }, setChoice] = useState({ picked: only ? [entries[0].key] : [], error: '' });
@@ -160,11 +160,13 @@ function FilePicker({ entries, add, onAdded, onBack }) {
   })), []);
   const renderItem = useCallback(({ item }) => <FileRow entry={item} picked={picked.includes(item.key)} onToggle={toggle} />, [picked]);
   const chosen = entries.filter(entry => picked.includes(entry.key));
-  const download = () => {
+  const download = async () => {
+    const streamMode = await chooseWhere(chosen);
+    if (streamMode === null) return;
     const ids = [], refused = [];
     for (const entry of chosen) {
       try {
-        ids.push(add(entry));
+        ids.push(add(entry, streamMode));
       } catch (failure) {
         refused.push({ key: entry.key, message: failure.message });
       }
@@ -189,7 +191,7 @@ function FilePicker({ entries, add, onAdded, onBack }) {
   </FocusScope>;
 }
 
-function FilesView({ client, service, name, item, add, onAdded, onBack }) {
+function FilesView({ client, service, name, item, chooseWhere, add, onAdded, onBack }) {
   const t = useT();
   const { rtl } = useLocale();
   const [files, retry] = useLoad(async options => entriesOf(await client.files(item, options)));
@@ -200,7 +202,7 @@ function FilesView({ client, service, name, item, add, onAdded, onBack }) {
       size: formatBytes(entries.reduce((sum, entry) => sum + entry.sizeBytes, 0)),
     }) : null} />
     {entries.length
-      ? <FilePicker entries={entries} add={add} onAdded={onAdded} onBack={onBack} />
+      ? <FilePicker entries={entries} chooseWhere={chooseWhere} add={add} onAdded={onAdded} onBack={onBack} />
       : <>
         <Notice state={files} retry={retry} loading={t('add.library.filesLoading')} empty={item.progress === null ? t('add.library.unavailable') : t('add.library.noFiles', { service: name })} />
         <Footer hints={ITEM_HINTS}><Button2 label={t('hints.back')} variant="outline" autoFocus onPress={onBack} /></Footer>
@@ -208,7 +210,7 @@ function FilesView({ client, service, name, item, add, onAdded, onBack }) {
   </View></FocusScope>;
 }
 
-function LibraryDialog({ client, service, name, add, onAdded, onLink, onSetup, onClose }) {
+function LibraryDialog({ client, service, name, chooseWhere, add, onAdded, onLink, onSetup, onClose }) {
   const { focusLater } = useNavActions();
   // The item whose files are open, or null for the list, which stays mounted under them with its scroll.
   const [opened, setOpened] = useState(null);
@@ -223,7 +225,7 @@ function LibraryDialog({ client, service, name, add, onAdded, onLink, onSetup, o
     <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 50, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000f2' }}>
       <View style={{ width: 1380, height: 900, borderRadius: 18, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.surface, padding: 32 }}>
         <ItemsView client={client} service={service} name={name} inert={opened !== null} onOpen={setOpened} onLink={onLink} onSetup={onSetup} />
-        {opened ? <FilesView client={client} service={service} name={name} item={opened} add={add} onAdded={onAdded} onBack={back} /> : null}
+        {opened ? <FilesView client={client} service={service} name={name} item={opened} chooseWhere={chooseWhere} add={add} onAdded={onAdded} onBack={back} /> : null}
       </View>
     </View>
   </FocusScope>;

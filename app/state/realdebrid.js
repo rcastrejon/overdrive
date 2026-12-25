@@ -181,7 +181,7 @@ import { linkInput } from './link-download.js';
       return { url, filename, sizeBytes: Number(data.filesize) || 0 };
     }
 
-    /** Hands the input to Real-Debrid and waits for the file; resolves to what addLink() needs. */
+    /** Hands the input to Real-Debrid and waits for the file; resolves to what linkRelease() needs. */
     async function prepare(input, { onProgress, signal } = {}) {
       const parsed = linkInput(input);
       if (parsed.kind !== "magnet") return unrestrict(parsed.value, { signal });

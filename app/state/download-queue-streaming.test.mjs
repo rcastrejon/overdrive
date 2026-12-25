@@ -4,6 +4,7 @@ import test from 'node:test';
 
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
 const {createDownloadQueue} = await import('./download-queue.js');
+const {addRelease, linkRelease} = await import('./link-download.js');
 
 const PS4_ID = 'UP0001-CUSA04013_00-TITANFALL2000000';
 const PS4_HEAD = '\x7FCNT' + '\x00\x01\xff\xfe'.repeat(15) + PS4_ID + '\x00'.repeat(64);
@@ -15,7 +16,7 @@ const SIGNED_LINK = 'https://asia-upload.04b3d96d52475741e6b10f97f0a84a16.r2.clo
   '&X-Amz-Date=20261025T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&X-Amz-Signature=' + 'a'.repeat(64);
 
 // The console's answer to a link: 'accepted' reports bytes, 'refused' fails, 'silent' says nothing.
-function harness({head = PS4_HEAD, status = 206, console: answer = 'accepted', platform = 'ps5', format = 'binary', redirect = false, size = 100e9, url = 'https://cdn.example/file.pkg', proxy = true, lan = '192.168.1.20', saved = null, delivered = () => 0, helper = null, streamMode, endless = false, originHeaders = {}, archiveAuth = null, streamWatchMs = 30000, unique, background = false, part = false} = {}) {
+function harness({head = PS4_HEAD, status = 206, console: answer = 'accepted', platform = 'ps5', format = 'binary', redirect = false, size = 100e9, url = 'https://cdn.example/file.pkg', proxy = true, lan = '192.168.1.20', saved = null, delivered = () => 0, helper = null, streamMode, endless = false, originHeaders = {}, archiveAuth = null, streamWatchMs = 30000, unique, background = false, part = false, link = false} = {}) {
   const files = new Map();
   if (part) files.set('/data/downloads/files/game.binary.part', 'part');
   const dirs = new Set(['/data']);
@@ -115,7 +116,7 @@ function harness({head = PS4_HEAD, status = 206, console: answer = 'accepted', p
   });
   const release = {id: 'source-1', filename: format === 'binary' ? 'game.binary' : 'game.' + format,
     url: redirect ? 'https://host.example/f/abc' : url, format, provider: 'vikingfile'};
-  const id = saved ? saved.jobs[0].id : queue.enqueue({id: 'CUSA04013', title: 'Titanfall 2'}, release, '/data', {streamMode});
+  const id = saved ? saved.jobs[0].id : link ? addRelease(queue, linkRelease({url, filename: 'game.pkg'}), '/data', streamMode) : queue.enqueue({id: 'CUSA04013', title: 'Titanfall 2'}, release, '/data', {streamMode});
   return {queue, id, requests, installs, enqueued, proxied, removed, files};
 }
 
@@ -127,6 +128,17 @@ async function settled(fixture, states = ['installed', 'file-downloaded', 'insta
   }
   throw new Error('Queue did not settle');
 }
+
+test('a PKG of the user\'s own link downloads where the player chose', async () => {
+  const here = harness({link: true, streamMode: 'here', console: 'refused'});
+  await settled(here);
+  assert.equal(here.installs.filter(item => item.url).length, 0);
+  assert.equal(here.enqueued.length, 1);
+  const console = harness({link: true, streamMode: 'console'});
+  await settled(console);
+  assert.equal(console.installs.length, 1);
+  assert.equal(console.enqueued.length, 0);
+});
 
 test('a PS4 PKG link goes to the console with its content ID, and nothing downloads here', async () => {
   const fixture = harness();

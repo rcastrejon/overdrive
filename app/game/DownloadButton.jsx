@@ -30,7 +30,7 @@ import { glide } from '../ui/ProgressBar.jsx';
 import { ShimmerText } from '../ui/ShimmerText.jsx';
 import { Shine } from '../ui/Shine.jsx';
 import { EASE_OUT } from '../ui/ease.js';
-import { pkgMode } from '../state/pkg-mode.js';
+import { pkgMode, savedStreamMode } from '../state/pkg-mode.js';
 import { DownloadFormats, FileSystem, Platform, Text, View, motion } from '@ps5-react/core';
 
   var WIDTH6 = 272;
@@ -80,10 +80,9 @@ import { DownloadFormats, FileSystem, Platform, Text, View, motion } from '@ps5-
     // which before it starts, or once for every PKG (pkg-mode.js). A file that may turn out to be a PKG
     // (a ".binary") follows what was remembered, and tries the console first otherwise.
     const startNew = (options) => {
-      const mode = pkgMode();
       const pkg = Platform.OS === "ps5" && asksWhere(release);
-      if (pkg && mode === "ask") onRequestDialog({ kind: "stream", game, release, submit: (choice) => download.advance(choice, options) });
-      else download.advance(mode === "overdrive" ? "here" : mode === "console" ? "console" : void 0, options);
+      if (pkg && pkgMode() === "ask") onRequestDialog({ kind: "stream", game, release, submit: (choice) => download.advance(choice, options) });
+      else download.advance(savedStreamMode(), options);
     };
     const [refused, setRefused] = useState(null);
     const stoppedByInstall = () => {

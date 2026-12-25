@@ -20,6 +20,11 @@ import { Platform } from '@ps5-react/core';
     return mode;
   }
 
+  /** What the queue is told (`streamMode`) for the saved mode. "ask" says nothing: the console is tried first. */
+  function savedStreamMode() {
+    return { overdrive: "here", console: "console" }[pkgMode()];
+  }
+
   function setPkgMode(next) {
     if (!MODES.includes(next) || next === mode) return;
     mode = next;
@@ -40,4 +45,4 @@ import { Platform } from '@ps5-react/core';
     return value;
   }
 
-export { MODES, pkgMode, setPkgMode, usePkgMode };
+export { MODES, pkgMode, savedStreamMode, setPkgMode, usePkgMode };

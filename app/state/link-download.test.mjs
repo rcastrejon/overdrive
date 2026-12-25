@@ -3,7 +3,7 @@ import {register} from 'node:module';
 import test from 'node:test';
 
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
-const {addLink, base32Hex, fileName, fileNameOf, formatOf, linkId, linkInput, linkRelease, magnetInfo, linkGame} = await import('./link-download.js');
+const {addRelease, base32Hex, fileName, fileNameOf, formatOf, linkId, linkInput, linkRelease, magnetInfo, linkGame} = await import('./link-download.js');
 const {DownloadFormats} = await import('../../ps5-react/runtime/js/download-formats.js');
 
 // Issue #107: a pasted link becomes a release the queue accepts. The format this module derives has
@@ -90,7 +90,7 @@ test('queueing a link calls the queue it is given, on the drive it is given', ()
       return `${game.id}/${release.id}`;
     }
   };
-  const id = addLink(queue, {url: 'https://host/x/game.pkg', root: '/mnt/usb0'});
+  const id = addRelease(queue, linkRelease({url: 'https://host/x/game.pkg'}), '/mnt/usb0');
   assert.equal(id, 'link/link-' + linkId('https://host/x/game.pkg'));
   assert.equal(seen[0].root, '/mnt/usb0');
   assert.equal(seen[0].game.title, 'game.pkg');

@@ -20,12 +20,15 @@ import { qbittorrent as qbittorrentSettings, services as serviceSettings, setSer
 import { refreshRealDebrid } from '../state/device-login.js';
 import { useArchiveAccount } from '../state/archive-account.js';
 import { cancellation } from '../state/download-sources.js';
-import { addLink, addRelease, linkInput } from '../state/link-download.js';
+import { addRelease, linkGame, linkInput, linkRelease } from '../state/link-download.js';
 import { entryRelease } from '../state/debrid-library.js';
+import { pkgMode, savedStreamMode } from '../state/pkg-mode.js';
 import { createTorbox } from '../state/torbox.js';
 import { createRealDebrid } from '../state/realdebrid.js';
 import { createPremiumize } from '../state/premiumize.js';
 import { createQBittorrent } from '../state/qbittorrent.js';
+import { asksWhere } from '../game/sources.js';
+import { StreamChoiceDialog } from '../game/StreamChoiceDialog.jsx';
 import { LibraryDialog } from './LibraryDialog.jsx';
 import { URLDialog } from './URLDialog.jsx';
 import { PhoneSetup } from './PhoneSetup.jsx';
@@ -34,7 +37,7 @@ import { Button2 } from '../ui/Button.jsx';
 import { FocusRing } from '../ui/FocusRing.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { colors } from '../ui/colors.js';
-import { FocusScope, Http, Text, View } from '@ps5-react/core';
+import { FocusScope, Http, Platform, Text, View } from '@ps5-react/core';
 
   // Where a pasted file is saved: the drive chosen in Settings, when it is still there.
   function chosenRoot() {
@@ -235,7 +238,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
   }
 
   // Hands the link to the service and waits; the file joins the queue as soon as it names one.
-  function RunDialog({ route, value, onAdded, onClose }) {
+  function RunDialog({ route, value, add, onClose }) {
     const t2 = useT();
     const [state, setState] = useState({ progress: 0, error: "" });
     const token = useRef(null);
@@ -251,9 +254,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         try {
           const prepared = await preparer(route, settings).prepare(value, { onProgress: progress, signal: cancel.signal });
           if (!live) return;
-          const id = addLink(downloadQueue(), { ...prepared, title: prepared.filename, root: chosenRoot() });
-          live = false;
-          onAdded(id);
+          await add(prepared);
         } catch (error2) {
           if (live) setState({ progress: 0, error: error2.message });
         }
@@ -279,12 +280,13 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
   }
 
   // One client for as long as the list is open: this page draws again on every progress update.
-  function LibraryPicker({ service, onAdded, onLink, onSetup, onClose }) {
+  function LibraryPicker({ service, chooseWhere, onAdded, onLink, onSetup, onClose }) {
     const t2 = useT();
     const [client] = useState(() => preparer(service, serviceSettings()));
     return /* @__PURE__ */ (0, jsx)(LibraryDialog, {
       client, service, name: serviceName(t2, service),
-      add: (entry) => addRelease(downloadQueue(), entryRelease(entry), chosenRoot()),
+      chooseWhere: (entries) => chooseWhere(entries.map(entryRelease)),
+      add: (entry, streamMode) => addRelease(downloadQueue(), entryRelease(entry), chosenRoot(), streamMode),
       onAdded, onLink, onSetup, onClose
     });
   }
@@ -361,8 +363,25 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
     // already replaced it by then, and this leaves that one alone.
     const closeIf = (kind) => setDialog((current) => current && current.kind === kind ? null : current);
 
-    const add = (file) => {
-      const id = addLink(downloadQueue(), { url: file.url, filename: file.filename, headers: file.headers, sizeBytes: file.sizeBytes, title: file.filename, root: chosenRoot() });
+    // Where these downloads go, as on a game's page: the saved answer, or the question when one is a
+    // PKG. It resolves to the queue's `streamMode`, or to null when the question is dismissed.
+    const [question, setQuestion] = useState(null);
+    const chooseWhere = async (releases) => {
+      const packages = releases.filter(asksWhere);
+      if (Platform.OS !== "ps5" || pkgMode() !== "ask" || !packages.length) return savedStreamMode();
+      return new Promise((answer) => setQuestion({
+        game: linkGame(packages.map((release) => release.title).join(", ")),
+        release: { sizeBytes: packages.reduce((sum, release) => sum + release.sizeBytes, 0) },
+        answer
+      }));
+    };
+
+    const add = async (file) => {
+      const release = linkRelease({ ...file, title: file.filename });
+      const streamMode = await chooseWhere([release]);
+      const id = streamMode === null ? null : addRelease(downloadQueue(), release, chosenRoot(), streamMode);
+      setDialog(null);
+      if (id === null) return;
       if (onAdded) onAdded(id);
       else focusLater(primaryKey(id));
     };
@@ -402,7 +421,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         return;
       }
       // A plain link: the queue fetches it, through the host's own resolver when it knows the host.
-      add({ url: parsed.value, filename: parsed.name });
+      return add({ url: parsed.value, filename: parsed.name });
     };
 
     // The torrent card: its client's guided setup the first time, a "change it?" question after.
@@ -512,7 +531,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         onCancel: () => setDialog(null)
       }) : null,
       dialog && dialog.kind === "library" ? /* @__PURE__ */ (0, jsx)(LibraryPicker, {
-        service: dialog.service,
+        service: dialog.service, chooseWhere,
         onAdded: (id) => {
           setDialog(null);
           focusLater(primaryKey(id));
@@ -522,11 +541,7 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
         onClose: () => setDialog(null)
       }) : null,
       dialog && dialog.kind === "run" ? /* @__PURE__ */ (0, jsx)(RunDialog, {
-        route: dialog.route, value: dialog.value,
-        onAdded: (id) => {
-          setDialog(null);
-          focusLater(primaryKey(id));
-        },
+        route: dialog.route, value: dialog.value, add,
         onClose: () => setDialog(null)
       }) : null,
       // The Archive.org account, behind the link card: the rows open the keyboard here, and the
@@ -548,6 +563,14 @@ import { FocusScope, Http, Text, View } from '@ps5-react/core';
           setDialog({ kind: "archive" });
         },
         onClose: () => setDialog({ kind: "archive" })
+      }) : null,
+      question ? /* @__PURE__ */ (0, jsx)(StreamChoiceDialog, {
+        game: question.game, release: question.release,
+        submit: question.answer,
+        onClose: () => {
+          question.answer(null);
+          setQuestion(null);
+        }
       }) : null
     ] });
 
