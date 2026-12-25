@@ -4,10 +4,12 @@ import test from 'node:test';
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
 const { createDownloadQueue } = await import('./download-queue.js');
 const { createCatalogTorboxResolver } = await import('./catalog-torbox.js');
+const { entriesOf, entryRelease } = await import('./debrid-library.js');
+const { addRelease } = await import('./link-download.js');
 
-function fixture({ gameId = 'PPSA99900', parts = false, waitParts = true, expireFirst = false, realdebrid = false, background = false, partURL = 'https://datanodes.to/abc/part1' } = {}) {
+function fixture({ gameId = 'PPSA99900', parts = false, waitParts = true, expireFirst = false, realdebrid = false, background = false, partURL = 'https://datanodes.to/abc/part1', picked } = {}) {
   const files = new Map(), directories = new Set(['/data']);
-  const contexts = [], transport = [], reports = [];
+  const contexts = [], transport = [], reports = [], exchanged = [];
   const fs = {
     exists: path => files.has(path) || directories.has(path),
     stat: path => directories.has(path) ? { isDirectory: true, device: 1, inode: 1, modified: 0 }
@@ -25,6 +27,9 @@ function fixture({ gameId = 'PPSA99900', parts = false, waitParts = true, expire
     createClient: () => ({ prepare: async (_, { onProgress }) => {
       onProgress({ progress: 0.5 });
       return { url: 'https://download.tb-cdn.st/demo.exfat', sizeBytes: 1234 };
+    }, direct: async url => {
+      exchanged.push(url);
+      return `https://download.tb-cdn.st/${exchanged.length}?token=test-key`;
     } }),
   });
   const sources = { async resolve(entry, context) {
@@ -53,8 +58,8 @@ function fixture({ gameId = 'PPSA99900', parts = false, waitParts = true, expire
     ...(gameId === 'link' ? { link: true } : {}),
     ...(parts ? { parts: [{ number: 1, sources: [{ url: partURL }] }] } : {}),
   };
-  const id = queue.enqueue({ id: gameId, title: 'Demo' }, release, '/data');
-  return { queue, id, contexts, transport, reports };
+  const id = picked ? addRelease(queue, picked, '/data') : queue.enqueue({ id: gameId, title: 'Demo' }, release, '/data');
+  return { queue, id, contexts, transport, reports, exchanged };
 }
 
 async function until(predicate) {
@@ -138,4 +143,37 @@ test('Real-Debrid conversion can refresh an expired catalog URL without leaking 
   assert.equal(f.queue.snapshot()[0].viaRealDebrid, true);
   assert.equal(f.transport[0].viaRealDebrid, undefined);
   assert.equal(f.transport[0].connections, 64, 'the native Real-Debrid policy still applies separately');
+});
+
+const LIBRARY = 'https://api.torbox.app/v1/api/torrents/requestdl?torrent_id=7&file_id=';
+const pick = (...names) => entryRelease(entriesOf(names.map((name, id) => ({ name, folder: '', sizeBytes: 1234, url: LIBRARY + id })))[0]);
+
+test('a file picked from the TorBox account gets its link when the job starts', async () => {
+  const f = fixture({ picked: pick('demo.exfat') });
+  await until(() => f.queue.snapshot()[0]?.state === 'downloaded');
+  assert.deepEqual(f.exchanged, [LIBRARY + 0]);
+  assert.equal(f.transport[0].url, 'https://download.tb-cdn.st/1?token=test-key');
+  assert.equal(f.transport[0].connections, 16);
+  const job = f.queue.snapshot()[0];
+  assert.equal(job.title, 'demo.exfat');
+  assert.equal(job.viaTorbox, true);
+  assert.equal(job.release.url, LIBRARY + 0, 'the release keeps the URL without the key');
+});
+
+test('a picked file whose link was refused gets a fresh one', async () => {
+  const f = fixture({ picked: pick('demo.exfat'), expireFirst: true });
+  await until(() => f.queue.snapshot()[0]?.state === 'downloaded');
+  assert.deepEqual(f.exchanged, [LIBRARY + 0, LIBRARY + 0]);
+  assert.equal(f.transport[1].url, 'https://download.tb-cdn.st/2?token=test-key');
+});
+
+test('a picked RAR set gets one link per volume, in order', async () => {
+  const f = fixture({ picked: pick('Game.part1.rar', 'Game.part2.rar') });
+  await until(() => f.transport.length === 2);
+  assert.deepEqual(f.exchanged, [LIBRARY + 0, LIBRARY + 1]);
+  const { title, release } = f.queue.snapshot()[0];
+  assert.equal(title, 'Game.rar');
+  assert.deepEqual(f.transport.map(({ url, destination }) => [url, destination]), [1, 2].map(number =>
+    [`https://download.tb-cdn.st/${number}?token=test-key`, `/data/downloads/sets/${release.id}/part-${number}.bin`]));
+  assert.ok(!JSON.stringify(release).includes('test-key'));
 });

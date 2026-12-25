@@ -63,4 +63,6 @@ if [ -n "$prefixes" ]; then
     export CMAKE_PREFIX_PATH="$prefixes${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 fi
 
-exec "$venv/bin/python" "$root/tools/cli.py" "$@"
+tool=cli.py
+if [ "${1:-}" = drive ]; then tool=ps5_drive.py; shift; fi
+exec "$venv/bin/python" "$root/tools/$tool" "$@"

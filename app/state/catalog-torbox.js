@@ -1,6 +1,6 @@
 // Automatically prepare supported catalog hosts through the user's saved TorBox
 // account. A failed/offline service leaves the original source available.
-import { createTorbox } from './torbox.js';
+import { createTorbox, fileReference } from './torbox.js';
 import { webURL } from './download-sources.js';
 
 const HOSTERS = 'https://api.torbox.app/v1/api/webdl/hosters';
@@ -47,6 +47,12 @@ function createCatalogTorboxResolver({ http, getKey, fallback, now = Date.now,
 
   async function resolve(release, context = {}) {
     const key = getKey();
+    // A file picked from the TorBox account names no host of its own to fall back to.
+    if (fileReference(release.url)) {
+      if (!key) throw new Error('TorBox is not set up. Add its key in Downloads, then retry.');
+      const { url } = webURL(await createClient(key).direct(release.url, { signal: context.signal }));
+      return { url, rejectHtml: true, viaTorbox: true };
+    }
     // Captured/manual links and split manifests retain their explicit route.
     if (!context.catalog || !key || context.directURL || release.manifestUrl ||
         release.headers && Object.keys(release.headers).length) return fallback.resolve(release, context);

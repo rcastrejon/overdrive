@@ -9,7 +9,7 @@ const release = () => ({ id: 'catalog-release', url: PAGE, browserUrl: PAGE,
 const rows = status => [{ name: 'Data Nodes', domains: ['datanodes.to'], status }];
 
 function harness({ entries = rows(true), hostError = false, key = 'test-key', prepareError, now = () => 1000 } = {}) {
-  const calls = [], originals = [], prepared = [], logs = [];
+  const calls = [], originals = [], prepared = [], exchanged = [], logs = [];
   let currentKey = key;
   const http = { async request(url, options) {
     calls.push({ url, options });
@@ -27,9 +27,12 @@ function harness({ entries = rows(true), hostError = false, key = 'test-key', pr
       if (prepareError) throw prepareError;
       context.onProgress({ progress: 0.5 });
       return { url: CDN, sizeBytes: 1234, filename: 'actual-game.zip' };
+    }, async direct(url, { signal }) {
+      exchanged.push({ token, url, signal });
+      return CDN;
     } }),
   });
-  return { ...resolver, calls, originals, prepared, logs, setKey: value => { currentKey = value; } };
+  return { ...resolver, calls, originals, prepared, exchanged, logs, setKey: value => { currentKey = value; } };
 }
 
 test('online supported catalog links convert with actual file size and intact release metadata', async () => {
@@ -177,4 +180,29 @@ test('other conversion failures and offline hosts report their reason without er
 test('hosts TorBox does not support and releases without a key report nothing', async () => {
   assert.equal((await resolveWithSkip(harness({ entries: [] }), release())).skip, undefined);
   assert.equal((await resolveWithSkip(harness({ key: '' }), release())).skip, undefined);
+});
+
+const FILE = 'https://api.torbox.app/v1/api/torrents/requestdl?torrent_id=7&file_id=0';
+
+test('a file of the TorBox account is exchanged for its link outside the catalog too', async () => {
+  const h = harness(), signal = { aborted: false };
+  const result = await h.resolve({ id: 'link-1', link: true, url: FILE }, { catalog: false, signal });
+  assert.deepEqual(result, { url: CDN, rejectHtml: true, viaTorbox: true });
+  assert.deepEqual(h.exchanged, [{ token: 'test-key', url: FILE, signal }]);
+  assert.equal(h.calls.length + h.originals.length + h.prepared.length, 0);
+});
+
+test('without a key a file of the account fails instead of taking the original route', async () => {
+  const h = harness({ key: '' });
+  await assert.rejects(h.resolve({ url: FILE }, { catalog: false }), /TorBox is not set up/);
+  assert.equal(h.originals.length, 0);
+});
+
+test('a URL that only looks like a file of the account keeps the original route', async () => {
+  for (const url of [FILE.replace('torbox.app', 'torbox.app.evil.example'), FILE.replace('https', 'http'),
+    FILE.replace('torrent_id', 'web_id'), `${FILE}&redirect=true`, 'https://api.torbox.app/v1/api/torrents/mylist?id=7']) {
+    const h = harness();
+    assert.equal((await h.resolve({ url }, { catalog: false })).original, true, url);
+    assert.equal(h.exchanged.length, 0);
+  }
 });

@@ -145,10 +145,14 @@ import { webURL } from './download-sources.js';
     };
   }
 
-  /** Queues a pasted link (or a file a service prepared) on the drive the user chose. */
-  function addLink(queue, { url, filename, headers, sizeBytes, title, root } = {}) {
-    const release = linkRelease({ url, filename, headers, sizeBytes, title });
-    return queue.enqueue(linkGame(title || release.title), release, root);
+  /** Queues a release of the user's own, under its title instead of a game's. */
+  function addRelease(queue, release, root) {
+    return queue.enqueue(linkGame(release.title), release, root);
   }
 
-export { addLink, base32Hex, fileName, fileNameOf, formatOf, linkGame, linkId, linkInput, linkRelease, magnetInfo };
+  /** Queues a pasted link (or a file a service prepared) on the drive the user chose. */
+  function addLink(queue, { url, filename, headers, sizeBytes, title, root } = {}) {
+    return addRelease(queue, linkRelease({ url, filename, headers, sizeBytes, title }), root);
+  }
+
+export { addLink, addRelease, base32Hex, fileName, fileNameOf, formatOf, linkGame, linkId, linkInput, linkRelease, magnetInfo };

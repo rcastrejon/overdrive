@@ -21,7 +21,7 @@ import ffmpeg
 
 def sandbox(app):
     """Desktop stand-in for the console mounts that fs paths resolve against."""
-    root = ROOT / ".build" / app.name / "sandbox"
+    root = Path(os.environ.get("PS5_REACT_SANDBOX") or ROOT / ".build" / app.name / "sandbox")
     for mount in ("download0", "temp0"):
         (root / mount).mkdir(parents=True, exist_ok=True)
     app0 = root / "app0"
