@@ -24,6 +24,18 @@ Run from the repository root. Linux and macOS use different scripts; the `:mac` 
 
 There is no linter. State resets whenever the preview restarts.
 
+### Driving the preview, and the mock TorBox
+
+`ps5-react/tools/ps5_drive.py` starts the preview and drives it: controller presses, focus by key, screenshots, and a list of what is on screen (its docstring has the commands). On macOS run it as `sh ps5-react/tools/mac-run.sh drive <command>`, with `CC=clang CXX=clang++` for `start`.
+
+Test the debrid screens against the mock account, never a real one:
+
+```sh
+node tools/mock-torbox.mjs -- npm run preview:mac
+```
+
+`tools/mock-torbox.mjs` answers TorBox's host names through a local proxy, so the app runs unchanged, and gives the preview a temporary data folder that is deleted on exit. Without a command it prints the variables to export and keeps running, for use with `ps5_drive.py`. Its header lists the scenarios (empty account, free plan, refused key, expired links and others).
+
 ### Tests
 
 `npm test` covers only the framework (native, runtime, rendering snapshots) and compiles the desktop host. It does not run the app, remote or tools tests, which are run directly (below). On macOS, run the framework suite through the venv launcher instead; it takes about 7 minutes:
