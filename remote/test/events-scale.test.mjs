@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRelay} from '../relay.mjs';
 import {createRemoteServer} from '../server.mjs';
+import {createDispatcher} from '../service/dispatcher.js';
 import {catalogueRow,catalogueListing,catalogueDigest} from '../catalogue-manifest.js';
 import {createSharedCatalogue} from '../shared-catalogue.mjs';
 import {snapshotDelta,applySnapshotDelta} from '../state-delta.js';
@@ -28,6 +29,16 @@ async function setup(options={}){
 }
 test('portable manifest hash matches Node SHA-256 including Unicode and padded blocks',()=>{
   for(const text of ['','abc','x'.repeat(55),'x'.repeat(64),'x'.repeat(100000),'gioco 🎮 日本語'])assert.equal(catalogueDigest(text),createHash('sha256').update(text).digest('hex'));
+});
+test('hashing the whole library leaves the service time to beat, and happens once',async()=>{
+  const games=Array.from({length:4000},(_,i)=>({id:'g'+i,title:'Game '+i,platform:'ps5',genres:['Action'],shortDescription:'x'.repeat(300)}));
+  const dispatcher=createDispatcher({queue:{snapshot:()=>[]},listGames:()=>games,getGame:()=>null,storageRoots:()=>[],freeBytes:()=>0,driveName:()=>'',journal:{get(){},set(){}},diagnostics:quiet});
+  let beats=0;const beat=setInterval(()=>beats++,1);
+  try{
+    const {rows,revision}=await dispatcher.catalogueManifest();
+    assert.equal(revision,createHash('sha256').update(JSON.stringify(rows)).digest('hex'));assert.ok(beats>=5,beats+' beats');
+    beats=0;assert.equal((await dispatcher.catalogueManifest()).revision,revision);assert.ok(beats<=1);
+  }finally{clearInterval(beat);}
 });
 test('manifest publication reads only featured summaries and never loads release/detail pages for every game',()=>{
   let summaries=0;const prototype={get shortDescription(){summaries++;return 'Summary '+this.id;},get releases(){throw new Error('Release pages must remain lazy.');}};

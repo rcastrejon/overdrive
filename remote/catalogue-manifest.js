@@ -24,14 +24,22 @@ export function catalogueListing(games,formatsOf=game=>game.formats||[]){
 // Portable SHA-256 for the console JS runtime (no browser/Node crypto dependency).
 // It identifies canonical public catalogue bytes, never passwords or tokens.
 export function catalogueDigest(text){
+  const steps=digestSteps(text);let step;
+  do step=steps.next();while(!step.done);
+  return step.value;
+}
+// The library takes the console's service seconds to hash on its only JS thread. Each step is a
+// short part of that work, so the caller can let the heartbeat and the downloads run in between.
+export function* digestSteps(text){
   const bytes=unescape(encodeURIComponent(text)),words=new Uint32Array(Math.ceil((bytes.length+9)/64)*16),K=[],H=[];let prime=2;
   while(K.length<64){let yes=true;for(let n=2;n*n<=prime;n++)if(prime%n===0){yes=false;break;}
     if(yes){if(H.length<8)H.push((Math.sqrt(prime)%1)*4294967296|0);K.push((Math.cbrt(prime)%1)*4294967296|0);}prime++;}
-  for(let i=0;i<bytes.length;i++)words[i>>2]=(words[i>>2]||0)|bytes.charCodeAt(i)<<(24-(i%4)*8);
+  for(let i=0;i<bytes.length;i++){if(i%131072===131071)yield;words[i>>2]=(words[i>>2]||0)|bytes.charCodeAt(i)<<(24-(i%4)*8);}
   words[bytes.length>>2]=(words[bytes.length>>2]||0)|0x80<<(24-(bytes.length%4)*8);
   const end=((bytes.length+8)>>6)*16+15;words[end]=bytes.length*8;words[end-1]=Math.floor(bytes.length/536870912);
   const rotate=(value,count)=>(value>>>count)|(value<<(32-count));
   for(let offset=0;offset<words.length;offset+=16){
+    if(offset%4096===4080)yield;
     const w=Array.from({length:64},(_,i)=>words[offset+i]|0);let [a,b,c,d,e,f,g,h]=H;
     for(let i=0;i<64;i++){
       if(i>=16){const x=w[i-15],y=w[i-2];w[i]=((rotate(x,7)^rotate(x,18)^(x>>>3))+w[i-16]+(rotate(y,17)^rotate(y,19)^(y>>>10))+w[i-7])|0;}

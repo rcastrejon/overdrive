@@ -1,7 +1,7 @@
 import {command,publicSnapshot,PROTOCOL} from '../protocol.js';
 import {createDiagnostics} from '../diagnostics.js';
 import {cataloguePage,catalogueHome,gameDetail} from '../catalogue.js';
-import {catalogueListing,catalogueDigest} from '../catalogue-manifest.js';
+import {catalogueListing,digestSteps} from '../catalogue-manifest.js';
 
 // The engine is injected; the TV app and the standalone host use the same queue implementation.
 export function createDispatcher({queue,listGames,getGame,editionsOf=game=>[game],storageRoots,freeBytes,driveName,diskUsage=()=>null,formatsOf=game=>game.formats||[],availableReleases=game=>game.releases||[],recommended=()=>-1,version,mode='service',journal,diagnostics=createDiagnostics('elf.dispatch')}) {
@@ -70,5 +70,16 @@ export function createDispatcher({queue,listGames,getGame,editionsOf=game=>[game
     catch(error){diagnostics.error('command.failed',error,fields);result={id:value.id,ok:false,error:'The console could not complete this action. Refresh Downloads and try again.'};}
     journal.set(value.id,{state:'done',result});diagnostics.emit('command.complete',{...fields,ok:result.ok,durationMs:Date.now()-started});return result;
   }
-  return {snapshot,dispatch,catalogueManifest(){const rows=catalogueListing(listGames(),formatsOf);return {rows,revision:catalogueDigest(JSON.stringify(rows))};}};
+  // The library does not change while the service runs, so it is hashed once.
+  let revision='';
+  async function catalogueManifest() {
+    const rows=catalogueListing(listGames(),formatsOf);
+    if(!revision) {
+      const steps=digestSteps(JSON.stringify(rows));let step;
+      while(!(step=steps.next()).done)await new Promise(resolve=>setTimeout(resolve,0));
+      revision=step.value;
+    }
+    return {rows,revision};
+  }
+  return {snapshot,dispatch,catalogueManifest};
 }
