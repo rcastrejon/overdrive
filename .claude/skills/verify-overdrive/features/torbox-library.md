@@ -1,0 +1,40 @@
+# TorBox library
+
+A player with a linked TorBox account sees what is already in it, newest first, opens an item, ticks files and downloads them without typing.
+
+## Sub-features
+
+- `library-list` shows torrents, web and usenet items together.
+- `library-pick` ticks files and downloads them; an item with one file starts ticked.
+- `library-set` downloads and extracts a split archive as one job.
+- `library-unready` opens an item TorBox has no files for.
+- `library-errors` explains a refused key, a free plan, an outage and an empty account.
+- `library-back` returns to the same item, then to the Debrid services card.
+
+## How to get to it (user POV)
+
+- Downloads, Debrid services, TorBox. With no key saved, the phone setup opens first and the list follows.
+
+## Driving it with verify.py
+
+Preconditions:
+
+- The baseline state, with the list open: `verify.py go nav:downloads downloads:add:debrid downloads:debrid:torbox`, `verify.py wait downloads:library:torrent:1`.
+
+- **List.** Run `verify.py snapshot`. Mock Quest has the focus, then Web Download, Usenet Item and Single File Game.
+- **One file.** Run `verify.py go downloads:library:torrent:2`, `verify.py expect downloads:library:download`. The button reads `Download 1 file · 400 MB`.
+- **Back to the same item.** Run `verify.py press back`, `verify.py expect downloads:library:torrent:2`.
+- **Split archive.** Run `verify.py go downloads:library:torrent:3`, `verify.py expect downloads:library:download`, `verify.py press confirm`, `verify.py drive wait 5000`, `verify.py jobs`. One job holds the three parts and ends as `extracted`.
+- **Unfinished item.** Reopen the list, then run `verify.py go downloads:library:torrent:6`, `verify.py drive wait 1000`, `verify.py proof library-unready`. The screenshot says it has no files yet, and Back is the only button.
+- **Refused key.** From the Downloads page run `verify.py mock badkey`, `verify.py go downloads:add:debrid downloads:debrid:torbox`, `verify.py wait downloads:library:retry`, `verify.py proof library-badkey`. The screenshot gives the reason. `plan`, `down` and `empty` show their own messages; `empty` has no Retry.
+- **Recover.** Run `verify.py mock ok`, `verify.py go downloads:library:retry`, `verify.py wait downloads:library:torrent:1`.
+- **Back out.** Run `verify.py press back`, `verify.py expect downloads:add:debrid`.
+- **Proof.** Keep the list, the ticked files and the resulting job.
+
+## Gotchas
+
+- Files load after the item opens, and until then the focus is on Back. Pressing Cross too early leaves the item. Use `wait` or `expect` first.
+- A file's focus key is `downloads:library:` plus its TorBox URL, so quote it.
+- Going with a split archive or an `.exfat`, the PKG question never shows. That is correct.
+- `verify.py mock` changes later answers only. Set it before opening the list.
+- Phone linking needs a run started with `verify.py start --no-key`. The mock approves the login after a few seconds.
