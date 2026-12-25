@@ -2,7 +2,6 @@
 // reconstructed from the esbuild bundle in eboot.bin
 
 import '../assets/Inter-Regular.ttf';
-import '../assets/JetBrainsMono-Regular.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { memo, useState } from 'react';
 import { AddedRail } from './AddedRail.jsx';
@@ -20,9 +19,7 @@ import { Spotlight } from './Spotlight.jsx';
 import { TopCharts } from './TopCharts.jsx';
 import { useT } from '../i18n/index.js';
 import { StoreFreeze } from '../state/store.jsx';
-import { useFolderInstall } from '../state/update.js';
 import { useFavoriteAction } from '../ui/GameCard.jsx';
-import { Icon } from '../ui/Icon.jsx';
 import { Logo } from '../ui/Logo.jsx';
 import { colors } from '../ui/colors.js';
 import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
@@ -34,25 +31,12 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
       /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Inter-Regular", fontSize: 21, color: "#8a8a94", lineHeight: 30 }, children: t2("browse.footer") })
     ] });
   }
-  var MIGRATE_GUIDE = "github.com/MyLuxy/overdrive";
-  function FolderInstallNotice() {
-    const t2 = useT();
-    if (!useFolderInstall()) return null;
-    return /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 18, borderRadius: 18, borderWidth: 2, borderColor: "#2a2a2f", backgroundColor: "#17171a", paddingHorizontal: 30, paddingVertical: 18 }, children: [
-      /* @__PURE__ */ (0, jsx)(Icon, { name: "alert", size: 18, color: colors.muted }),
-      /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, gap: 3 }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Inter-Regular", fontSize: 21, color: "#a3a3ab", lineHeight: 30 }, children: t2("browse.folderInstall") }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 21, color: "#f2f2f3", lineHeight: 30 }, children: MIGRATE_GUIDE })
-      ] })
-    ] });
-  }
   var Sections = (0, memo)(function Sections2({ onOpenFilters }) {
     const onAction = useFavoriteAction();
     return /* @__PURE__ */ (0, jsx)(FocusScope, { trap: true, onAction, children: /* @__PURE__ */ (0, jsxs)(ScrollView, { style: { flex: 1, gap: 60, paddingHorizontal: 48 }, children: [
       /* @__PURE__ */ (0, jsx)(FocusedSection, {}),
       // Each section keeps its images in use only while focus is in it or the next one (near.js).
       /* @__PURE__ */ (0, jsx)(NearSection, { index: 0, children: /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: { gap: 24, paddingTop: 36 }, children: [
-        /* @__PURE__ */ (0, jsx)(FolderInstallNotice, {}),
         /* @__PURE__ */ (0, jsx)(Spotlight, {})
       ] }) }),
       /* @__PURE__ */ (0, jsx)(NearSection, { index: 1, children: /* @__PURE__ */ (0, jsx)(PopularRail, {}) }),

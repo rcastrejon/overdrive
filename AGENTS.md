@@ -104,5 +104,6 @@ App → `@ps5-react/core` (`ps5-react/runtime/js`) → the `__ps5ReactNative` br
 ## Releases
 
 - The version is in two files that must agree: `app/version.js` (`1.1.10`) and `app/app.json` (`01.010.000`). The CI build overwrites `app/build.js`; leave the committed `dev` value.
-- `build.yml` runs only by hand and puts `Overdrive.exfat` and `update.zip` in a draft release. Publishing the draft creates the tag and offers those files to installed apps.
-- The in-app updater reads GitHub's latest release and `update-feed.json` (served from GitLab) and takes the newer one. The feed's size and sha256 must match the published `update.zip`.
+- `build.yml` runs only by hand and puts `Overdrive.exfat` and `update.zip` in a draft release. Publishing the draft creates the tag.
+- This fork never installs app updates. `app/state/upstream.js` compares `app/version.js` with upstream's latest release (GitHub and GitLab, the newer one), and the header shows a marker beside the version when the fork is behind.
+- Keep `app/version.js` at the upstream version the fork is based on: the marker compares against it, and `state/catalog-update.js` applies a catalog only when the versions are equal.
