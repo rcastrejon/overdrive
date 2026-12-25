@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - focus after a chain of dialogs
+
+- Closing a dialog that replaced another one, or closing two at once, returns the focus to the element
+  the first was opened from. It went to the nearest element instead, for example from "From a torrent"
+  to "Browse games" after Back from "How should it download?".
+
 ## 1.1.10
 
 - FileKeeper is available again. When its server is busy, or answers too many requests, the app waits

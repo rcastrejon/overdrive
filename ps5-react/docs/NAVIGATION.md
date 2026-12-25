@@ -444,7 +444,8 @@ page is off stage or leaving and true outside `Screens`.
 ### Modal
 
 A modal traps focus and closes on Circle. When it unmounts, focus returns to the
-element that had it before the modal opened, or the nearest one left in the
+element that had it before the modal opened (before the first one, when modals
+replaced or covered each other), or the nearest one left in the
 enclosing scope.
 
 ```jsx
