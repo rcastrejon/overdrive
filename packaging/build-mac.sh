@@ -2,8 +2,9 @@
 # Builds the PS5 app on macOS.
 #
 # Uses ps5-react/.venv for Pillow (verify.py imports it and Homebrew's python3
-# is externally managed), LLVM 18 from Homebrew, and ninja from Homebrew. The
-# desktop preview's MacPorts/SDL2 environment does not apply here.
+# is externally managed), LLVM 18 and ninja from Homebrew, and whichever Node is
+# on the caller's PATH. The desktop preview's MacPorts/SDL2 environment does not
+# apply here.
 #
 # Packaging is a separate, local-only step: packaging/make-exfat-mac.sh.
 set -euo pipefail
@@ -26,11 +27,18 @@ if [ -z "$llvm" ] || [ ! -x "$llvm/clang" ]; then
     exit 1
 fi
 
+node=$(command -v node || true)
+if [ -z "$node" ]; then
+    echo "error: node not found; install Node 18 or newer." >&2
+    exit 1
+fi
+node_dir=$(dirname "$node")
+
 case $llvm in
     */opt/llvm@18/bin) brew_bin=${llvm%/opt/llvm@18/bin}/bin ;;
     *) brew_bin=/opt/homebrew/bin ;;
 esac
-PATH="$venv/bin:$llvm:/opt/local/bin:$brew_bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+PATH="$venv/bin:$llvm:/opt/local/bin:$node_dir:$brew_bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
 if [ -z "${SDKROOT:-}" ] && sdk=$(xcrun --show-sdk-path 2>/dev/null); then
     SDKROOT=$sdk

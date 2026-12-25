@@ -8,8 +8,9 @@
 # preview (SDL2, OpenGL, curl, libarchive, OpenSSL, clang), the PS5 build
 # (LLVM 18, ninja, nasm, exfatprogs) and the tests (bsdtar), then Pillow for
 # the asset baking and the framework's npm packages.
-# macOS (Homebrew): the same through brew, plus a ps5-react/.venv for Pillow
-# (Homebrew's python3 refuses a global pip install).
+# macOS (Homebrew): the native packages through brew, plus a ps5-react/.venv for
+# Pillow made by uv. uv and Node 18 or newer (from any installer) must already be
+# there; uv supplies Python itself.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,12 +28,14 @@ Linux)
     ;;
 Darwin)
     command -v brew >/dev/null || { echo "error: Homebrew is needed: https://brew.sh" >&2; exit 1; }
+    command -v uv >/dev/null || { echo "error: uv is needed: https://docs.astral.sh/uv (or 'brew install uv')" >&2; exit 1; }
+    for tool in node npm; do
+        command -v "$tool" >/dev/null || { echo "error: $tool is needed; install Node 18 or newer" >&2; exit 1; }
+    done
     echo "→ Homebrew formulae"
-    brew install cmake sdl2 llvm@18 nasm ninja curl libarchive xz openssl@3 python node
+    brew install cmake sdl2 llvm@18 nasm ninja curl libarchive xz openssl@3
     echo "→ Python environment"
-    [ -x "$root/ps5-react/.venv/bin/python" ] || python3 -m venv "$root/ps5-react/.venv"
-    "$root/ps5-react/.venv/bin/pip" install --disable-pip-version-check \
-        -r "$root/ps5-react/requirements.txt"
+    (cd "$root" && npm run --silent setup:mac)
     ;;
 *)
     echo "error: unsupported OS $(uname -s)" >&2
