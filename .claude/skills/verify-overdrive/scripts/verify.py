@@ -47,6 +47,7 @@ EVIDENCE = FRAMEWORK / ".build" / f"{NAME}-evidence"
 SOCKET = f"/tmp/od-verify-{hashlib.sha256(str(REPO).encode()).hexdigest()[:8]}{LANE and '-' + LANE}.sock"
 MOCK_KEY = "00000000-0000-4000-8000-000000000000"
 GAME = "PPSA03753"  # The Riftbreaker; its sources are replaced by one mock PKG in the copy
+SOURCES = ("app", "ps5-react/runtime", "ps5-react/native")  # what the preview is built from
 MODES = {"ask": None, "overdrive": "here", "background": "console"}
 SAVED = {"ask": "ask", "overdrive": "overdrive", "background": "console"}
 # The app asks where a PKG goes only on a PS5. The copy asks on the desktop too; nothing else changes.
@@ -72,9 +73,9 @@ def command_of(pid):
     return subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout.strip()
 
 
-def app_stamp():
+def source_stamp():
     digest = hashlib.sha256()
-    for path in sorted((REPO / "app").rglob("*")):
+    for path in sorted(path for folder in SOURCES for path in (REPO / folder).rglob("*")):
         if path.is_file():
             stat = path.stat()
             digest.update(f"{path}:{stat.st_mtime_ns}:{stat.st_size}\n".encode())
@@ -188,7 +189,7 @@ def start(args):
     options = [f"--scenario={scenario}", *(["--no-key"] if "--no-key" in args else [])]
     shutil.rmtree(RUN, ignore_errors=True)
     RUN.mkdir(parents=True)
-    run = {"stamp": app_stamp(), "evidence": str(EVIDENCE / time.strftime("%Y%m%d-%H%M%S")), "env": {}, "pids": {}}
+    run = {"stamp": source_stamp(), "evidence": str(EVIDENCE / time.strftime("%Y%m%d-%H%M%S")), "env": {}, "pids": {}}
     STATE.write_text(json.dumps(run))
     try:
         run["pids"]["mock-files"] = spawn(["node", Path(__file__).with_name("mock-files.mjs")], RUN / "mock-files.log")
@@ -263,7 +264,7 @@ def doctor(_):
         "TorBox goes to the mock": "127.0.0.1" in run["env"].get("https_proxy", ""),
         "data folder is the mock's": "mock-torbox-" in run["env"].get("PS5_REACT_SANDBOX", ""),
         "key is the mock's or none": settings(run).get("torboxKey", MOCK_KEY) == MOCK_KEY,
-        "app/ unchanged since start": run["stamp"] == app_stamp(),
+        "sources unchanged since start": run["stamp"] == source_stamp(),
     }
     try:
         checks["store is on screen"] = bool(shown())
@@ -337,6 +338,7 @@ def type_text(text):
     for character in text:
         node = keys.get(character) or fail(f"no key for {character!r} on the on-screen keyboard")
         drive.send(f"click {round(node['x'] + node['width'] / 2)} {round(node['y'] + node['height'] / 2)}")
+        drive.send("wait 30")  # two clicks in one frame can both type the second key
     drive.send("wait 200")
 
 
@@ -473,9 +475,11 @@ def torbox_library():
 
 
 ROUTES = {
+    # First, while the queue is empty: with rows under it, its card is also the nearest element, so lost
+    # focus would land there by chance.
+    "torrent-card": {"open": torrent_card, "job": "torrent-012345.pkg", "back": "downloads:add:torrent"},
     "game-page": {"open": game_page, "job": "game-page.pkg", "back": f"download:{GAME}"},
     "pasted-link": {"open": pasted_link, "job": "pasted.pkg", "back": "downloads:add:link"},
-    "torrent-card": {"open": torrent_card, "job": "torrent-012345.pkg", "back": "downloads:add:torrent"},
     "debrid-link": {"open": debrid_link, "job": "web-download.pkg", "back": "downloads:add:debrid"},
     "torbox-library": {"open": torbox_library, "job": "MOCKQUEST", "back": LIBRARY_FILE},
 }

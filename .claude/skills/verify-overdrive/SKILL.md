@@ -25,7 +25,7 @@ What it starts, all of it thrown away by `verify.py stop`:
   - The two `Platform.OS` checks that keep "How should it download?" off the desktop are opened, in `downloads/AddDownloads.jsx` and `game/DownloadButton.jsx`. Without this, Ask cannot be driven. If either check changes, `start` stops and names the file: update `GATES` in `verify.py`.
   - The Riftbreaker (`PPSA03753`) has one source, a PKG on the mock file host, so its page never downloads from a real host.
 
-Edits to `app/` after `start` are **not** in the running preview. `doctor` fails on this. Run `verify.py stop`, then `start`.
+Edits to `app/`, `ps5-react/runtime/` or `ps5-react/native/` after `start` are **not** in the running preview. `doctor` fails on this. Run `verify.py stop`, then `start`.
 
 One run per checkout: `start` refuses while one exists. Another git worktree can run its own at the same time. The user's own `npm run preview` or `dev` uses another build folder and data folder, so it can stay open.
 
@@ -35,7 +35,7 @@ One run per checkout: `start` refuses while one exists. Another git worktree can
 verify.py doctor
 ```
 
-Read-only. Run it first whenever something looks off. It checks that the preview and mocks are the ones this run started, that TorBox traffic goes to the mock, that the saved key is the mock's, that `app/` has not changed since `start`, and that the log has no script error. If a TorBox line fails, stop: do not drive that preview.
+Read-only. Run it first whenever something looks off. It checks that the preview and mocks are the ones this run started, that TorBox traffic goes to the mock, that the saved key is the mock's, that the sources have not changed since `start`, and that the log has no script error. If a TorBox line fails, stop: do not drive that preview.
 
 ## Drive
 
@@ -59,7 +59,7 @@ Read [`features/README.md`](features/README.md), then the file for the feature y
 verify.py matrix
 ```
 
-It drives all five routes under all three PKG settings and exits 1 if any cell fails. One cell fails today for a known reason, given in [`features/start-a-download.md`](features/start-a-download.md#gotchas).
+It drives all five routes under all three PKG settings and exits 1 if any cell fails.
 
 ## Evidence
 

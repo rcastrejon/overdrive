@@ -48,7 +48,7 @@ What each setting must do, on every route:
 
 ## Gotchas
 
-- **Known failure, `ask debrid-link`.** Back from the question leaves the focus on whatever is nearest ("From a torrent", or "Browse games" when the queue is empty) instead of Debrid services. It happens with D-pad presses alone, so it is the app. The cell stays failing until the app is fixed. Any other line under it is new.
+- A focus check can pass by luck: focus that lost its way goes to the nearest element, which can be the right card. Check Back with an empty queue too.
 - Going nav:downloads while already on Downloads fails: the current page's key is `nav:current`. Leave it out.
 - Downloading the same file twice does nothing or is refused. Run `verify.py reset` between attempts, or use another file name.
 - `streamMode=None` with the setting on Overdrive or Background is the bug PR #3 fixed. It looks fine on the desktop, where every PKG downloads in the app anyway. Read `verify.py jobs`.
