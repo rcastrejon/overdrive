@@ -4,7 +4,7 @@ import test from 'node:test';
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
 const { createTorbox } = await import('./torbox.js');
 const { cloudFile, cloudURL } = await import('./torbox-cloud.js');
-const { addLink, addRelease } = await import('./link-download.js');
+const { addRelease, linkRelease } = await import('./link-download.js');
 const { entriesOf, entryRelease } = await import('./debrid-library.js');
 const { createCatalogDebridResolver } = await import('./catalog-debrid.js');
 const { createDownloadQueue } = await import('./download-queue.js');
@@ -113,7 +113,7 @@ function world(outcomes) {
     notifications: { show() {} }, power: { keepAwake() {} }
   });
   const url = cloudURL({ kind: 'usenet', id: 5 }, { id: 2 });
-  const add = () => addLink(queue, { url, filename: 'game.exfat', sizeBytes: 900, root: '/data' }, { streamMode: 'here' });
+  const add = () => addRelease(queue, linkRelease({ url, filename: 'game.exfat', sizeBytes: 900 }), '/data', 'here');
   const settled = async () => {
     for (let n = 0; n < 300; n++) {
       const job = queue.snapshot()[0];

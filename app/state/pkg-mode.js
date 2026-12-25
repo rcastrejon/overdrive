@@ -10,4 +10,9 @@ import { savedChoice } from './saved-choice.js';
   var setPkgMode = choice.set;
   var usePkgMode = choice.use;
 
-export { MODES, pkgMode, setPkgMode, usePkgMode };
+  /** What the queue is told (`streamMode`) for the saved mode. "ask" says nothing: the console is tried first. */
+  function savedStreamMode() {
+    return { overdrive: "here", console: "console" }[pkgMode()];
+  }
+
+export { MODES, pkgMode, savedStreamMode, setPkgMode, usePkgMode };

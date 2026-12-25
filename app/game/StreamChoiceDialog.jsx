@@ -54,8 +54,9 @@ import { FocusScope, Text, View } from '@ps5-react/core';
     }, []);
     const pick = (mode) => {
       if (remember) setPkgMode(mode === "here" ? "overdrive" : "console");
-      onClose();
+      // The answer goes first: closing without one dismisses the question.
       submit(mode);
+      onClose();
     };
     const size = release?.sizeBytes ? formatBytes(release.sizeBytes) : "";
     return /* @__PURE__ */ (0, jsx)(FocusScope, {
