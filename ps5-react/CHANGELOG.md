@@ -115,6 +115,19 @@
   the page is open, not every time the page opens on a finished download or a
   finished release is picked.
 
+## Unreleased - downloads vanishing from the list while they run
+
+- The app judges the background service by whether its heartbeat keeps changing,
+  not by comparing the two processes' clocks. A clock difference over five
+  seconds, or one status file it could not read, emptied the Downloads list while
+  the download went on. The app log reports such a difference as
+  `heartbeat.skewed`.
+- With browser access on, the service hashed the whole library again after every
+  exchange with the relay, because an answer to an older request discarded the
+  copy it had just uploaded. Each time stopped its JavaScript thread, heartbeat
+  included, for four to six seconds on a console. The library is now hashed once
+  per launch, in short steps.
+
 ## Unreleased - service heartbeat during checkpoint syncs
 
 - Start the background header check from the bytes written so far instead of

@@ -3,7 +3,7 @@ import {register} from 'node:module';
 import test from 'node:test';
 
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
-const {createServiceClient} = await import('./remote-service.js');
+const {createServiceClient, createServiceQueue} = await import('./remote-service.js');
 const {createDiagnostics} = await import('../../remote/diagnostics.js');
 
 const IPC = '/data/ps5-react/PPSA99058/service/ipc';
@@ -140,4 +140,65 @@ test('a matching identity is used as is', async () => {
     assert.equal(w.starts, 0);
     assert.deepEqual(w.notices, []);
   } finally {w.client.dispose();}
+});
+
+/** The app and a running service, each with a clock of its own. `advance` runs both for some seconds. */
+function twoClocks() {
+  const files = new Map(), polls = [], events = [];
+  let clock = 1_000_000, readable = true, running = true, ahead = 0, starts = 0;
+  const fs = {
+    mkdir() {}, chmod() {}, remove: (path) => files.delete(path),
+    readFile(path) { if (!files.has(path) || path.endsWith('status.json') && !readable) throw new Error('Missing'); return files.get(path); },
+    writeFile: (path, text) => files.set(path, text), rename: (from, to) => { files.set(to, files.get(from)); files.delete(from); },
+  };
+  const beat = () => files.set(IPC + '/status.json', JSON.stringify({protocol: 1, heartbeat: clock - ahead, jobs: [{id: 'a', state: 'downloading'}]}));
+  beat();
+  const interval = globalThis.setInterval;
+  globalThis.setInterval = (poll) => polls.push(poll);
+  let client;
+  try {
+    client = createServiceClient({fs, packages: {startService: async () => {starts++;}}, now: () => clock, sleep: async (ms) => advance(ms / 1000),
+      diagnostics: createDiagnostics('test', {write: (line) => events.push(JSON.parse(line)), now: () => clock})});
+  } finally {globalThis.setInterval = interval;}
+  const seen = [];
+  createServiceQueue(client).subscribe((jobs) => seen.push(jobs.length));
+  function advance(seconds) {
+    for (const end = clock + seconds * 1000; clock < end;) {
+      clock += Math.min(500, end - clock);
+      if (running) beat();
+      for (const poll of polls) poll();
+    }
+  }
+  return {client, seen, events, advance, set ahead(ms) {ahead = ms;}, set readable(value) {readable = value;}, set running(value) {running = value;}, get starts() {return starts;}};
+}
+
+test('downloads stay listed when the app clock runs ahead of the service clock', async () => {
+  const w = twoClocks();
+  w.advance(5);
+  for (let ahead = 0; ahead <= 60_000; ahead += 500) {w.ahead = ahead;w.advance(1);}
+  assert.deepEqual([...new Set(w.seen.slice(1))], [1]);
+  await w.client.ensure();
+  assert.equal(w.starts, 0);
+  assert.ok(w.events.some((e) => e.event === 'heartbeat.skewed' && e.ageMs >= 5000));
+});
+
+test('one unreadable status keeps the downloads listed; a service that stops beating does not', () => {
+  const w = twoClocks();
+  w.advance(5);
+  w.readable = false;w.advance(1);w.readable = true;w.advance(5);
+  assert.deepEqual([...new Set(w.seen.slice(1))], [1]);
+  w.running = false;w.advance(6);
+  assert.equal(w.seen.at(-1), 0);
+  assert.equal(w.client.state, null);
+  w.running = true;w.advance(1);
+  assert.equal(w.seen.at(-1), 1);
+});
+
+test('a status left behind by a dead service does not count as a running one', async () => {
+  const w = twoClocks();
+  w.running = false;w.ahead = 0;
+  w.advance(6);
+  void w.client.ensure().catch(() => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(w.starts, 1);
 });
