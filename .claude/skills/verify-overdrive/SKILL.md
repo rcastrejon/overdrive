@@ -19,11 +19,11 @@ It returns when the store is on screen and every `doctor` line says `ok`. The fi
 
 What it starts, all of it thrown away by `verify.py stop`:
 
-- `tools/mock-torbox.mjs`, which also gives the preview a temporary data folder holding only the mock's key. `--scenario NAME` and `--no-key` pass through to it.
+- `tools/mock-torbox.mjs`, which also gives the preview a temporary data folder holding only the mock's key. `--scenario NAME` and `--no-key` pass through to it. It also answers the app's update checks with 404, because the app sends one request at a time and a slow GitHub would hold up the request under test. So a run never shows a newer version in the header or keeps a catalog update.
 - `scripts/mock-files.mjs`, a file host and a qBittorrent on `127.0.0.1`. `{files}` in `verify.py type` stands for its address.
 - The preview, built from a **scratch copy** of `app/`. The copy differs from `app/` in two ways:
   - The two `Platform.OS` checks that keep "How should it download?" off the desktop are opened, in `downloads/AddDownloads.jsx` and `game/DownloadButton.jsx`. Without this, Ask cannot be driven. If either check changes, `start` stops and names the file: update `GATES` in `verify.py`.
-  - The Riftbreaker (`PPSA03753`) has one source, a PKG on the mock file host, so its page never downloads from a real host.
+  - The Riftbreaker (`PPSA03753`) has one source, a PKG on the mock file host, so its page never downloads from a real host. **Every other game's page does**: do not press Continue in its download tips.
 
 Edits to `app/`, `ps5-react/runtime/` or `ps5-react/native/` after `start` are **not** in the running preview. `doctor` fails on this. Run `verify.py stop`, then `start`.
 
@@ -53,7 +53,7 @@ verify.py snapshot
 - `mock SCENARIO` switches TorBox to `ok`, `empty`, `plan`, `badkey`, `down`, `slow` or `expired`.
 - `reset` empties the queue and restores the starting settings without a rebuild. Needed before repeating a download: the queue ignores a file it already has.
 
-Read [`features/README.md`](features/README.md), then the file for the feature you changed. For anything that touches how a download starts, run the whole table (45 seconds):
+Read [`features/README.md`](features/README.md), then the file for the feature you changed. For anything that touches how a download starts, run the whole table (about a minute):
 
 ```sh
 verify.py matrix

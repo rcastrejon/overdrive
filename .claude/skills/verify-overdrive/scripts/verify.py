@@ -45,6 +45,8 @@ LANE = os.environ.get("VERIFY_LANE", "")
 STATE = RUN / f"run{LANE and '-' + LANE}.json"
 EVIDENCE = FRAMEWORK / ".build" / f"{NAME}-evidence"
 SOCKET = f"/tmp/od-verify-{hashlib.sha256(str(REPO).encode()).hexdigest()[:8]}{LANE and '-' + LANE}.sock"
+PREVIEW = FRAMEWORK / ".build" / NAME / "desktop/ps5-react-preview"
+MOCKS = {"mock-files": Path(__file__).resolve().with_name("mock-files.mjs"), "mock-torbox": REPO / "tools/mock-torbox.mjs"}
 MOCK_KEY = "00000000-0000-4000-8000-000000000000"
 GAME = "PPSA03753"  # The Riftbreaker; its sources are replaced by one mock PKG in the copy
 SOURCES = ("app", "ps5-react/runtime", "ps5-react/native")  # what the preview is built from
@@ -69,8 +71,23 @@ def state():
     return json.loads(STATE.read_text()) if STATE.exists() else fail("no run; use: verify.py start")
 
 
-def command_of(pid):
-    return subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout.strip()
+def runs(pid, path):
+    """Whether pid is a live process started with this path: a saved pid may belong to something else by now."""
+    listed = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+    return str(path) in listed
+
+
+def preview_pid():
+    pid = drive.PID.read_text() if drive.PID.exists() else ""
+    return int(pid) if pid.isdigit() and runs(pid, PREVIEW) else None
+
+
+def ended(pid, path):
+    for _ in range(150):
+        if not runs(pid, path):
+            return True
+        time.sleep(0.1)
+    return False
 
 
 def source_stamp():
@@ -116,9 +133,13 @@ def first_lines(log, ready):
 def preview(run, action):
     env = {**os.environ, **run["env"], "CC": "clang", "CXX": "clang++"}
     launcher = ["sh", "tools/mac-run.sh", "drive"] if sys.platform == "darwin" else ["python3", "tools/ps5_drive.py"]
-    done = subprocess.run([*launcher, *action], cwd=FRAMEWORK, env=env, capture_output=True, text=True)
-    if done.returncode:
-        fail(f"preview {action[0]}: {(done.stdout + done.stderr)[-2000:]}")
+    build = subprocess.Popen([*launcher, *action], cwd=FRAMEWORK, env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    STATE.write_text(json.dumps({**run, "build": build.pid}))  # so stop can end it if this process is killed
+    output = build.communicate()[0]
+    if build.returncode:
+        fail(f"preview {action[0]}: {output[-2000:]}")
+    STATE.write_text(json.dumps(run))
 
 
 def data(run, name=""):
@@ -127,14 +148,12 @@ def data(run, name=""):
 
 def end_preview():
     """Stops this run's preview and waits: one with a transfer open takes seconds to go, and writes its queue last."""
-    pid = drive.PID.read_text() if drive.PID.exists() else ""
-    drive.stop()
-    ours = lambda: pid and f"{NAME}/desktop/ps5-react-preview" in command_of(pid)
-    for _ in range(150):
-        if not ours():
-            return
-        time.sleep(0.1)
-    os.kill(int(pid), signal.SIGKILL)
+    pid = preview_pid()
+    drive.PID.unlink(missing_ok=True)
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        if not ended(pid, PREVIEW):
+            os.kill(pid, signal.SIGKILL)
 
 
 def relaunch(run):
@@ -143,7 +162,7 @@ def relaunch(run):
     bundle, = (build / "generated").glob("*/app.bundle.js")
     end_preview()
     os.environ.update(run["env"])
-    drive.desktop = lambda app, resolution=None: ([build / "desktop/ps5-react-preview", bundle], build / "desktop")
+    drive.desktop = lambda app, resolution=None: ([PREVIEW, bundle], PREVIEW.parent)
     drive.start(Path(run["app"]))
     settle()
 
@@ -174,7 +193,7 @@ def open_lane():
     """A lane's own run, beside the main one: its files, app copy and build, but a fresh mock TorBox."""
     run = json.loads((RUN / "run.json").read_text())
     log = RUN / f"mock-torbox-{LANE}.log"
-    run["pids"] = {"mock-torbox": spawn(["node", REPO / "tools/mock-torbox.mjs"], log)}
+    run["pids"] = {"mock-torbox": spawn(["node", MOCKS["mock-torbox"], "--no-updates"], log)}
     STATE.write_text(json.dumps({**run, "env": {}}))
     run["env"] = torbox_env(log)
     run["settings"] = json.loads(data(run, "overdrive/settings.json").read_text())
@@ -186,14 +205,16 @@ def start(args):
     if STATE.exists():
         fail(f"a run already exists in {RUN}; use it, or: verify.py stop")
     scenario = args[args.index("--scenario") + 1] if "--scenario" in args else "ok"
-    options = [f"--scenario={scenario}", *(["--no-key"] if "--no-key" in args else [])]
+    options = ["--no-updates", f"--scenario={scenario}", *(["--no-key"] if "--no-key" in args else [])]
+    end_preview()
     shutil.rmtree(RUN, ignore_errors=True)
     RUN.mkdir(parents=True)
     run = {"stamp": source_stamp(), "evidence": str(EVIDENCE / time.strftime("%Y%m%d-%H%M%S")), "env": {}, "pids": {}}
     STATE.write_text(json.dumps(run))
     try:
-        run["pids"]["mock-files"] = spawn(["node", Path(__file__).with_name("mock-files.mjs")], RUN / "mock-files.log")
-        run["pids"]["mock-torbox"] = spawn(["node", REPO / "tools/mock-torbox.mjs", *options], RUN / "mock-torbox.log")
+        run["pids"]["mock-files"] = spawn(["node", MOCKS["mock-files"]], RUN / "mock-files.log")
+        STATE.write_text(json.dumps(run))
+        run["pids"]["mock-torbox"] = spawn(["node", MOCKS["mock-torbox"], *options], RUN / "mock-torbox.log")
         STATE.write_text(json.dumps(run))
         run["files"] = first_lines(RUN / "mock-files.log", lambda text: "\n" in text).split("\n")[0]
         run["env"] = torbox_env(RUN / "mock-torbox.log")
@@ -219,16 +240,17 @@ def stop(_):
         for other in RUN.glob("run-*.json"):  # lanes an interrupted matrix left
             lane(other.stem.removeprefix("run-"), "stop").wait()
     run = state()
+    # First what an interrupted start left building, with its compilers: it would open a preview later.
+    if "build" in run and runs(run["build"], run["app"]):
+        os.killpg(run["build"], signal.SIGTERM)
+        ended(run["build"], run["app"])
     end_preview()
-    for name, pid in run["pids"].items():
-        # Only a process this run started: the pid may belong to something else by now.
-        if f"{name}.mjs" in command_of(pid):
-            os.kill(pid, signal.SIGTERM)
+    mocks = [(pid, MOCKS[name]) for name, pid in run["pids"].items() if runs(pid, MOCKS[name])]
+    for pid, _ in mocks:
+        os.kill(pid, signal.SIGTERM)
+    for mock in mocks:
+        ended(*mock)
     sandbox = run["env"].get("PS5_REACT_SANDBOX")
-    for _ in range(50):
-        if not any(f"{name}.mjs" in command_of(pid) for name, pid in run["pids"].items()):
-            break
-        time.sleep(0.1)
     if LANE:
         STATE.unlink()
         (RUN / f"mock-torbox-{LANE}.log").unlink(missing_ok=True)
@@ -256,11 +278,10 @@ def reset(_):
 def doctor(_):
     run = state()
     problems = []
-    pid = drive.PID.read_text() if drive.PID.exists() else ""
     checks = {
-        "preview is ours": pid and f"{NAME}/desktop/ps5-react-preview" in command_of(pid),
-        "mock TorBox is up": "mock-torbox.mjs" in command_of(run["pids"]["mock-torbox"]),
-        "mock files are up": "mock-files.mjs" in command_of(run["pids"]["mock-files"]),
+        "preview is ours": preview_pid(),
+        "mock TorBox is up": runs(run["pids"].get("mock-torbox", 0), MOCKS["mock-torbox"]),
+        "mock files are up": runs(run["pids"].get("mock-files", 0), MOCKS["mock-files"]),
         "TorBox goes to the mock": "127.0.0.1" in run["env"].get("https_proxy", ""),
         "data folder is the mock's": "mock-torbox-" in run["env"].get("PS5_REACT_SANDBOX", ""),
         "key is the mock's or none": settings(run).get("torboxKey", MOCK_KEY) == MOCK_KEY,
@@ -334,9 +355,12 @@ def press(*actions):
 def type_text(text):
     text = text.replace("{files}", state()["files"])
     # A key has no focus key of its own, only its character.
-    keys = {node["text"].lower(): node for node in shown() if not node["focusKey"] and len(node["text"]) == 1}
+    def keyboard(nodes):
+        keys = {node["text"].lower(): node for node in nodes if not node["focusKey"] and len(node["text"]) == 1}
+        return keys if keys.keys() >= set(text) else None
+    keys = wait_for(keyboard, f"an on-screen keyboard that can type {text!r}")
     for character in text:
-        node = keys.get(character) or fail(f"no key for {character!r} on the on-screen keyboard")
+        node = keys[character]
         drive.send(f"click {round(node['x'] + node['width'] / 2)} {round(node['y'] + node['height'] / 2)}")
         drive.send("wait 30")  # two clicks in one frame can both type the second key
     drive.send("wait 200")
