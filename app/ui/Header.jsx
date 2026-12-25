@@ -2,7 +2,6 @@
 // reconstructed from the esbuild bundle in eboot.bin
 // MODIFIED: the settings button shows a gear.
 
-import '../assets/Inter-Regular.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useRef } from 'react';
 import { focusEnd, useLocale, useT } from '../i18n/index.js';
@@ -14,8 +13,8 @@ import { Logo } from './Logo.jsx';
 import { NavItem } from './NavItem.jsx';
 import { NavPill, useNavLayouts } from './NavPill.jsx';
 import { useSections } from './useSections.js';
-import { VERSION } from '../version.js';
-import { FocusScope, Text, View } from '@ps5-react/core';
+import { UpstreamVersion } from './UpstreamVersion.jsx';
+import { FocusScope, View } from '@ps5-react/core';
 
   var BADGE = /* @__PURE__ */ (0, jsx)(DownloadsBadge, { inset: 14 });
   function Header({ children }) {
@@ -58,10 +57,7 @@ import { FocusScope, Text, View } from '@ps5-react/core';
             children: [
               /* @__PURE__ */ (0, jsxs)(View, { style: { position: "relative" }, children: [
                 /* @__PURE__ */ (0, jsx)(Logo, { enlarged: true }),
-                /* @__PURE__ */ (0, jsx)(Text, {
-                  style: { position: "absolute", left: 66, top: 39, fontFamily: "Inter-Regular", fontSize: 16, lineHeight: 18, color: "#8a8a94" },
-                  children: "v" + VERSION
-                })
+                /* @__PURE__ */ (0, jsx)(UpstreamVersion, {})
               ] })
             ]
           }),
