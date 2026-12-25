@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - focus after a chain of dialogs
+
+- Closing a dialog that replaced another one, or closing two at once, returns the focus to the element
+  the first was opened from. It went to the nearest element instead, for example from "From a torrent"
+  to "Browse games" after Back from "How should it download?".
+
 ## 1.2.0
 
 - A web page can open inside the app, on the console's own WebKit. Tried on firmware 13.20 only; the

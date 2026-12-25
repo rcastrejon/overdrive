@@ -59,6 +59,8 @@ export class FocusManager {
     this.keys = new Map();
     /** @type {Node | null} */
     this.focused = null;
+    /** @type {Node | null} the focused node that unmounted, until something else takes focus */
+    this.lost = null;
     /** @type {Set<() => void>} */
     this.listeners = new Set();
     this.order = 0;
@@ -130,6 +132,7 @@ export class FocusManager {
     this.clearTimer(node.pressTimer);
     if (this.focused !== node) return;
     this.focused = null;
+    this.lost = node;
     const lost = {scope: node.scope, rect: screenRect(node)};
     this.schedule(() => this.recover(lost));
   }
@@ -311,8 +314,11 @@ export class FocusManager {
     const previous = this.focused;
     if (previous === next) return;
     this.focused = next;
+    // A layer that replaces another in one commit takes focus after the other's element unmounted.
+    const from = previous ?? this.lost;
+    this.lost = null;
     for (let scope = next?.scope; scope; scope = scope.parent) {
-      if (!returning && (!previous || !within(previous.scope, scope))) scope.returnTo = previous;
+      if (!returning && (!from || !within(from.scope, scope))) scope.returnTo = from;
       scope.remembered = next;
     }
     if (previous) {
@@ -364,6 +370,23 @@ export class FocusManager {
   }
 
   /**
+   * The element `scope` was opened from. When the layer that held it has closed too, the one that layer
+   * was opened from, and so on. @param {Scope} scope @returns {Node | null}
+   */
+  opener(scope) {
+    const passed = new Set();
+    let back = scope.returnTo;
+    while (back?.dead && back.scope.dead) {
+      let layer = back.scope;
+      while (layer.parent?.dead) layer = layer.parent;
+      if (passed.has(layer)) return null;
+      passed.add(layer);
+      back = layer.returnTo;
+    }
+    return back && !back.dead && navigable(back.scope) ? back : null;
+  }
+
+  /**
    * Where focus goes when it must leave `scope`: an unusable (dead or inert) scope's previous focus,
    * else the navigable element nearest `rect`, else the scope's remembered or first one, outward.
    * `back` tells the first from the rest.
@@ -373,8 +396,8 @@ export class FocusManager {
   fallback({scope, rect}) {
     for (; scope; scope = scope.parent) {
       if (scope.dead || !navigable(scope)) {
-        const back = scope.returnTo;
-        if (back && !back.dead && navigable(back.scope)) return {node: back, back: true};
+        const back = this.opener(scope);
+        if (back) return {node: back, back: true};
         continue;
       }
       const node = (rect && findClosest(rect, this.candidates(scope))?.node) ?? this.firstOf(scope);
