@@ -26,7 +26,13 @@ There is no linter. State resets whenever the preview restarts.
 
 ### Tests
 
-`npm test` covers only the framework (native, runtime, rendering snapshots) and compiles the desktop host. It does not run the app, remote or tools tests, which are run directly:
+`npm test` covers only the framework (native, runtime, rendering snapshots) and compiles the desktop host. It does not run the app, remote or tools tests, which are run directly (below). On macOS, run the framework suite through the venv launcher instead; it takes about 7 minutes:
+
+```sh
+cd ps5-react && CC=clang CXX=clang++ sh tools/mac-run.sh test
+```
+
+The other suites, from the repository root:
 
 ```sh
 node --test app/**/*.test.mjs                          # app
