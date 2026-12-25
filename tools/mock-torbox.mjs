@@ -11,6 +11,8 @@
 //                     each file is refused). `curl $MOCK_TORBOX/scenario/NAME` changes it while running.
 //   --speed=MB        download speed in MB/s, shared by all connections (default 40)
 //   --no-key          starts with no key saved; the phone login approves itself after a few seconds
+//   --no-updates      answers the app's own update checks (GitHub and GitLab) with 404 at once. The app
+//                     sends one request at a time, so a slow check holds up every other one.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 const KEY = '00000000-0000-4000-8000-000000000000';
 const CDN = 'nexus-001.mock.tb-cdn.io';
 const TORBOX = /(?:^|\.)(?:torbox\.app|tb-cdn\.[a-z]+)$/;
+const UPDATES = ['api.github.com', 'gitlab.com', 'raw.githubusercontent.com'];
 const SCENARIOS = ['ok', 'empty', 'plan', 'badkey', 'down', 'slow', 'expired'];
 const KINDS = { torrents: 'torrent_id', webdl: 'web_id', usenet: 'usenet_id' };
 const MB = 1e6, GB = 1e9;
@@ -32,12 +35,13 @@ const split = process.argv.indexOf('--');
 const options = process.argv.slice(2, split < 0 ? undefined : split);
 const command = split < 0 ? [] : process.argv.slice(split + 1);
 const option = (name, fallback) => options.find(value => value.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
-const unknown = options.find(value => value !== '--no-key' && !/^--(scenario|speed)=/.test(value));
+const unknown = options.find(value => !['--no-key', '--no-updates'].includes(value) && !/^--(scenario|speed)=/.test(value));
 if (unknown) fail(`Unknown option ${unknown}`);
 let scenario = option('scenario', 'ok');
 if (!SCENARIOS.includes(scenario)) fail(`Unknown scenario ${scenario}: ${SCENARIOS.join(', ')}`);
 const speed = Number(option('speed', '40')) * MB;
 if (!(speed > 0)) fail('--speed needs a number of MB/s');
+const local = hostname => TORBOX.test(hostname) || options.includes('--no-updates') && UPDATES.includes(hostname);
 
 function fail(message) {
   console.error(message);
@@ -165,7 +169,7 @@ const folder = mkdtempSync(join(tmpdir(), 'mock-torbox-'));
 process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
 const at = name => join(folder, name);
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '7', '-subj', '/CN=Overdrive mock TorBox',
-  '-addext', `subjectAltName=DNS:api.torbox.app,DNS:${CDN}`, '-keyout', at('key.pem'), '-out', at('cert.pem')], { stdio: 'ignore' });
+  '-addext', `subjectAltName=${['api.torbox.app', CDN, ...UPDATES].map(name => `DNS:${name}`)}`, '-keyout', at('key.pem'), '-out', at('cert.pem')], { stdio: 'ignore' });
 const roots = ['/etc/ssl/cert.pem', '/etc/ssl/certs/ca-certificates.crt'].map(path => {
   try {
     return readFileSync(path, 'utf8');
@@ -181,6 +185,7 @@ const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', ()
 const torboxPort = await listen(https.createServer({ key: readFileSync(at('key.pem')), cert: readFileSync(at('cert.pem')) }, async (request, response) => {
   const url = new URL(request.url, `https://${request.headers.host}`);
   if (url.hostname === CDN) return cdn(url, request, response);
+  if (UPDATES.includes(url.hostname)) return response.writeHead(404).end();
   if (scenario === 'slow') await new Promise(resolve => setTimeout(resolve, 4000));
   const { status, body } = api(url, request);
   response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
@@ -193,7 +198,7 @@ const proxy = http.createServer((request, response) => {
 });
 proxy.on('connect', (request, client, head) => {
   const { hostname, port } = new URL(`http://${request.url}`);
-  const upstream = TORBOX.test(hostname) ? net.connect(torboxPort, '127.0.0.1') : net.connect(Number(port) || 443, hostname);
+  const upstream = local(hostname) ? net.connect(torboxPort, '127.0.0.1') : net.connect(Number(port) || 443, hostname);
   upstream.on('connect', () => {
     client.write('HTTP/1.1 200 Connection established\r\n\r\n');
     upstream.write(head);
