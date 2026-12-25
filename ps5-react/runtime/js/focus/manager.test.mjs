@@ -229,6 +229,53 @@ test('closing a modal returns focus to where it came from', () => {
   assert.equal(t.key(), 'open');
 });
 
+test('closing a modal that replaced another returns focus to where the first came from', () => {
+  const t = setup();
+  t.node('open', 0, 0);
+  t.node('nearer', 400, 400);
+  t.focus.focus('open');
+  const layer = key => {
+    const scope = t.scope(t.focus.root, {autoFocus: true, trap: true});
+    return {scope, node: t.node(key, 500, 500, scope)};
+  };
+  const close = ({scope, node}) => {
+    t.focus.unmountScope(scope);
+    t.focus.unregister(node);
+  };
+  const first = layer('first');
+  t.focus.mountScope(first.scope);
+  // One commit unmounts the first and mounts the second.
+  close(first);
+  const second = layer('second');
+  t.focus.mountScope(second.scope);
+  t.flush();
+  assert.equal(t.key(), 'second');
+  // A question over it, and both closed in one commit.
+  const question = layer('question');
+  t.focus.mountScope(question.scope);
+  assert.equal(t.key(), 'question');
+  close(second);
+  close(question);
+  t.flush();
+  assert.equal(t.key(), 'open');
+});
+
+test('two layers that led to each other close without a loop', () => {
+  const t = setup();
+  t.node('page', 0, 0);
+  const layers = ['a', 'b'].map((key, index) => {
+    const scope = t.scope(t.focus.root);
+    return {scope, node: t.node(key, 300 + index * 120, 0, scope)};
+  });
+  for (const key of ['a', 'b', 'a']) t.focus.focus(key);
+  for (const {scope, node} of layers) {
+    t.focus.unmountScope(scope);
+    t.focus.unregister(node);
+  }
+  t.flush();
+  assert.equal(t.key(), 'page');
+});
+
 test('a page keeps where it returns to while a page opened over it comes and goes', () => {
   const t = setup();
   const browse = t.scope(t.focus.root);
