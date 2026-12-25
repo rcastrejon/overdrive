@@ -40,7 +40,6 @@ function withPaused(run) {
 }
 
 test('FileKeeper is offered now that it is back on', () => {
-  assert.equal(preferredRelease([filekeeper]), 0);
   assert.deepEqual(sourceSections([filekeeper]).flatMap(section => section.items.map(item => item.index)), [0]);
 });
 

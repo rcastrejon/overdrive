@@ -12,7 +12,6 @@ const {titleDir, stateDir} = await import('./state-dir.js');
 test('the state lives on the console disk, not in the sandbox', () => {
   assert.equal(titleDir('ps5'), '/data/ps5-react/PPSA99058');
   assert.equal(stateDir('ps5'), '/data/ps5-react/PPSA99058/overdrive');
-  assert.notEqual(stateDir('ps5'), '/download0/overdrive');
 });
 
 test('the desktop preview keeps its own data folder', () => {

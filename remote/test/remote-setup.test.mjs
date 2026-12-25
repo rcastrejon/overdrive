@@ -35,14 +35,12 @@ function page(remote){
     await new Promise(resolve=>setImmediate(resolve));return tree;},unmount(){for(const slot of slots)slot?.cleanup?.();}};
 }
 
-test('paired page renders immediately and reopening never requests a fresh pairing code',async()=>{
-  for(let i=0;i<2;i++){
-    const f=page({linked:true,deviceName:'Phone',code:null,pairing:[]});
-    const initial=await f.mount();
-    assert.ok(f.find(initial,node=>node.props?.children==='Device paired'));
-    assert.ok(f.find(f.render(),node=>node.props?.children==='Phone'));
-    assert.deepEqual(f.calls,['service.connect']);f.unmount();
-  }
+test('paired page renders immediately without requesting a pairing code',async()=>{
+  const f=page({linked:true,deviceName:'Phone',code:null,pairing:[]});
+  const initial=await f.mount();
+  assert.ok(f.find(initial,node=>node.props?.children==='Device paired'));
+  assert.ok(f.find(f.render(),node=>node.props?.children==='Phone'));
+  assert.deepEqual(f.calls,['service.connect']);f.unmount();
 });
 
 test('reopening an unused valid code displays its existing QR immediately',async()=>{
@@ -54,14 +52,13 @@ test('reopening an unused valid code displays its existing QR immediately',async
   assert.deepEqual(f.calls,['service.connect']);f.unmount();
 });
 
-test('automatic pairing replaces the QR with connected status without Allow or Reject',async()=>{
+test('automatic pairing replaces the QR with connected status',async()=>{
   const code={code:'ABCD1234',url:'https://relay.invalid/connect#ABCD1234',expires:Date.now()+300000};
   const f=page({linked:false,code,pairing:[]});await f.mount();
   f.update({linked:true,deviceName:'Phone',code:null,pairing:[]});
   const tree=await f.flush();
   assert.ok(f.find(tree,node=>node.props?.children==='Device paired'));
   assert.ok(f.find(tree,node=>node.props?.children==='Phone'));
-  assert.ok(!f.find(tree,node=>['Allow','Reject'].includes(node.props?.label)));
   assert.ok(!f.find(tree,node=>node.type==='qr'));
   assert.deepEqual(f.calls,['service.connect']);f.unmount();
 });

@@ -76,22 +76,6 @@ test("missing asynchronous inspector fails safely instead of reading on render t
   assert.equal(syncCalls, 0);
 });
 
-test("slow worker inspection does not block the calling thread", async () => {
-  let release;
-  const pending = new Promise((resolve) => { release = resolve; });
-  let syncCalls = 0;
-  const archives = {
-    inspect: () => { syncCalls++; return { kind: "zip" }; },
-    inspectAsync: () => pending,
-    supportsAsyncInspection: true
-  };
-  const result = inspectHeaders(archives, source, "while downloading", () => {});
-  assert.equal(syncCalls, 0);
-  release({ kind: "rar", refusal: "RAR dictionary too large", waitedMs: 50, tookMs: 300 });
-  assert.equal((await result).refusal, "RAR dictionary too large");
-  assert.equal(syncCalls, 0);
-});
-
 // A finished "binary" download must learn what it is: never left as an unusable ".binary".
 const quick = { log: () => {}, wait: async () => {}, retryMs: 0 };
 

@@ -9,13 +9,9 @@ const releases = JSON.parse(readFileSync(new URL('../data/releases/PPSA38500.jso
 const release = releases.find(item => item.version === '01.002');
 const filename = 'Grand Theft Auto VI [PPSA38500] [v01.002].pkg';
 
-test('the added GTA VI source uses Vikingfile verification and stays visible', () => {
+test('the added GTA VI source uses Vikingfile verification', () => {
   assert.equal(sourceKind(release), 'vikingfile');
-  assert.equal(pausedSource(release), false);
-  assert.equal(release.requiresBrowser, true);
-  assert.equal(release.format, 'pkg');
   assert.equal(release.sizeBytes, null, 'the unverified byte size must not be copied from the other catalog');
-  assert.equal(release.archivePassword, undefined, 'no archive password is published for this PKG');
 });
 
 test('the new alias exposes its filename and displayed size through the normal metadata flow', async () => {

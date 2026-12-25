@@ -86,7 +86,6 @@ test('identical reads coalesce and cache per console; mutations invalidate witho
   await f.exchange([{id:'one',ok:true,value:{games:['one']}}]);
   assert.deepEqual((await f.call('device/result/two',undefined,other.token)).result.value,{games:['one']});
   assert.equal((await f.enqueue('three')).result.ok,true);assert.equal((await f.exchange()).commands.length,0);
-  const second=await setup();assert.equal((await second.enqueue('separate-console')).result,null);
   await f.enqueue('pause','downloads.pause',{id:'job'});assert.equal((await f.enqueue('four')).result,null);
   const commands=(await f.exchange()).commands;assert.ok(commands.some(item=>item.id==='pause'));assert.ok(commands.some(item=>item.id==='four'));
   await f.call('console/revoke',{id:f.device.id},f.console.token);

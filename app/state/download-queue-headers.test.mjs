@@ -66,6 +66,7 @@ function harness({parts = false, inspections = [], extractError = null, supports
     dataDir: root, platform: 'desktop',
     notifications: {show() {}}, power: {keepAwake() {}},
     sources: {resolve: async entry => ({url: entry.url || 'https://example.com/part'})},
+    wait: async () => {},
   });
   const release = {
     id: 'source-1', filename, url: 'https://example.com/release', format,
@@ -82,7 +83,6 @@ function harness({parts = false, inspections = [], extractError = null, supports
   };
 }
 
-// By time, not turns: a finished "binary" download asks the worker again after two seconds.
 async function completed(fixture) {
   for (const until = Date.now() + 10000; Date.now() < until;) {
     const job = fixture.queue.snapshot().find(item => item.id === fixture.id);
@@ -170,26 +170,24 @@ test('extraction failure is not swallowed by optional header checks', async () =
   assert.match(job.error, /corrupt archive/);
 });
 
-for (const password of [
-  '(DLPSGAME.COM)', 'pspkg.com', 'Th3B4tm4nWhoL4ugh$', 'DLPSGAME.COM_37629',
-  'Kupo! Kupo! Kupo!', 'www.[DLPSGAME.COM]', 'Darksoftware', 'Superpsx',
-  '21218', '34086', '31885', '28617', '20662', '26698', '18622', '22053',
-  '28465', '06981', '20246', '34577', '21006', 'abdo',
-  '05925', '09599', '14346', '17062', '17175', '17882', '18126',
-  '19594', '21004', '21111', '25287', '26175', '27099', '27182',
-  '27681', '29413', '35381', '36222', '36628', '37566', '37954', 'PPSA18176',
-]) {
-  test(`an archive without password metadata retries the published password ${password}`, async () => {
-    const fixture = harness({parts: true, acceptedPassword: password});
-    const job = await completed(fixture);
-    assert.equal(job.state, 'extracted', job.error);
-    assert.equal(fixture.extractions[0].password, undefined);
-    assert.equal(fixture.extractions.at(-1).password, password);
-    assert.equal(fixture.extractions.filter(attempt => attempt.password === password).length, 1);
-    for (const previous of ['DLPSGAME.COM', '[DLPSGAME.COM]', 'www.DLPSGAME.COM', 'SuperPSX', 'downloadgameps3.com', 'hako'])
-      assert(fixture.extractions.some(attempt => attempt.password === previous), `Existing password lost: ${previous}`);
-  });
-}
+test('an archive without password metadata retries every published password, each once', async () => {
+  const published = ['DLPSGAME.COM', '[DLPSGAME.COM]', 'www.DLPSGAME.COM', 'SuperPSX', 'downloadgameps3.com', 'hako',
+    '(DLPSGAME.COM)', 'pspkg.com', 'Th3B4tm4nWhoL4ugh$', 'DLPSGAME.COM_37629',
+    'Kupo! Kupo! Kupo!', 'www.[DLPSGAME.COM]', 'Darksoftware', 'Superpsx',
+    '21218', '34086', '31885', '28617', '20662', '26698', '18622', '22053',
+    '28465', '06981', '20246', '34577', '21006', 'abdo',
+    '05925', '09599', '14346', '17062', '17175', '17882', '18126',
+    '19594', '21004', '21111', '25287', '26175', '27099', '27182',
+    '27681', '29413', '35381', '36222', '36628', '37566', '37954', 'PPSA18176'];
+  const fixture = harness({parts: true, acceptedPassword: published.at(-1)});
+  const job = await completed(fixture);
+  assert.equal(job.state, 'extracted', job.error);
+  const tried = fixture.extractions.map(attempt => attempt.password);
+  assert.equal(tried[0], undefined, 'without a password first');
+  assert.equal(tried.at(-1), published.at(-1));
+  assert.equal(new Set(tried).size, tried.length);
+  for (const password of published) assert.ok(tried.includes(password), `Published password lost: ${password}`);
+});
 
 test('a published password in release metadata is tried first with punctuation intact', async () => {
   const fixture = harness({parts: true, acceptedPassword: '(DLPSGAME.COM)', archivePassword: '(DLPSGAME.COM)'});

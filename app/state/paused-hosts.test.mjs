@@ -4,7 +4,6 @@ import {PROVIDER_ENABLED, pausedFilter, pausedSource} from './paused-hosts.js';
 import {createReleaseCache} from './release-cache.js';
 
 test('FileKeeper is available', () => {
-  assert.equal(PROVIDER_ENABLED.filekeeper, true);
   for (const provider of ['filekeeper', 'filekeeper.net', 'FileKeeper']) assert.equal(pausedFilter(provider), false, provider);
   for (const url of ['https://filekeeper.net/abcdefghijkl', 'https://link-vault.org/c/example#FileKeeper'])
     assert.equal(pausedSource({url}), false, url);

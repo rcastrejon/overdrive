@@ -19,7 +19,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cli import desktop  # noqa: E402
+from cli import test_target  # noqa: E402
 from common import ROOT  # noqa: E402
 
 MEDIA = ROOT / "tools/tests/media"
@@ -65,7 +65,7 @@ def edid(name, blocks, basic_audio=True):
 class Passthrough(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        _, build = desktop(ROOT / "apps/starter", target="ps5-react-passthrough-test")
+        build = test_target(ROOT / "apps/starter", "ps5-react-passthrough-test")
         cls.binary = build / "ps5-react-passthrough-test"
         cls.work = Path(tempfile.mkdtemp(prefix="passthrough-"))
 

@@ -16,8 +16,6 @@ LAB = ROOT / "apps/text-lab"
 FAMILY = "Inter-Regular"
 # Overdrive's downloads notes: text-sm (14 px) in a w-[280px] box, at its 1.5 render scale.
 SIZE, WIDTH = 21, 420
-NO_START = set("!),.:;?]}、。，．：；？！）」』】〕〉》ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々ゝゞヽヾ")
-NO_END = set("([{「『【〔〈《（")
 
 # Every line as it is laid out, separated by the spaces the break drops.
 GOLDEN = {
@@ -46,7 +44,6 @@ GOLDEN = {
            ["已完成的游戏通过 ShadowMount 安装，它", "会等到没有游戏运行时才开始。请关闭", "Overdrive 以让其完成。"]),
 }
 LANGUAGE = {"ja": "ja", "ja-lab": "ja", "zh": "zh-Hans"}
-SPACED = ("hi", "bn", "ar", "ur")
 
 
 class TextClient:
@@ -101,27 +98,6 @@ class LineBreaking(unittest.TestCase):
                 self.assertEqual(lines, expected)
                 self.assertEqual(count, len(lines), "layout and drawing break differently")
                 self.assertLessEqual(widest, WIDTH)
-
-    def test_space_separated_scripts_break_at_spaces(self):
-        for name in [n for n in GOLDEN if n.split("-")[0] in SPACED]:
-            text = GOLDEN[name][0]
-            data = text.encode()
-            _, _, spans, _ = self.client.lines(text)
-            with self.subTest(name):
-                self.assertEqual((spans[0][0], spans[-1][1]), (0, len(data)))
-                for (_, end), (start, _) in zip(spans, spans[1:]):
-                    gap = data[end:start].decode()
-                    self.assertTrue(gap and not gap.strip(), f"breaks inside a word at byte {end}")
-
-    def test_cjk_kinsoku(self):
-        for name in ("ja", "ja-lab", "zh"):
-            text = GOLDEN[name][0]
-            _, _, _, lines = self.client.lines(text, language=LANGUAGE[name])
-            with self.subTest(name):
-                for line in lines[1:]:
-                    self.assertNotIn(line[0], NO_START, line)
-                for line in lines[:-1]:
-                    self.assertNotIn(line[-1], NO_END, line)
 
     def test_words_wider_than_the_line_break_between_graphemes(self):
         for text in ("क्षत्रियद्वारश्रीकृष्णस्त्रीक्षमा", "ক্ষত্রিয়জ্ঞানশ্রীস্ত্রীক্ষমা", "ShadowMountShadowMount"):

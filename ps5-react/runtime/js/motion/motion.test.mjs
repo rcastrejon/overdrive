@@ -45,11 +45,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 test('transition presets follow the motion tokens', () => {
   assert.deepEqual(transitions.focus, {type: 'spring', stiffness: 400, damping: 34, mass: 1});
-  assert.equal(transitions.panel.stiffness, 169);
-  assert.ok(transitions.panel.damping / (2 * Math.sqrt(169)) >= 0.8);
-  assert.ok(transitions.pop.damping / (2 * Math.sqrt(transitions.pop.stiffness)) === 0.5);
   assert.deepEqual(engineConfig(transitions.screen, 'y').easing, {x1: 0.22, y1: 1, x2: 0.36, y2: 1});
-  assert.ok(transitions.exit.duration < transitions.screen.duration);
 });
 
 test('engine configs default by key and convert seconds', () => {

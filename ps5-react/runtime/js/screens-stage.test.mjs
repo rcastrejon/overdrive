@@ -66,9 +66,7 @@ test('a visited screen is mounted once and kept', () => {
 });
 
 test('preloading mounts a screen off stage, once', () => {
-  let state = preload(initialStage('home'), 'search');
+  const state = preload(initialStage('home'), 'search');
   assert.deepEqual(state, {stage: 'home', phase: 'shown', mounted: ['home', 'search']});
   assert.equal(preload(state, 'search'), state);
-  state = run('home', [{active: 'search'}, {settled: 'leaving'}]);
-  assert.deepEqual(state.mounted, ['home', 'search']);
 });

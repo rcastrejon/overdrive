@@ -95,6 +95,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass  # The client cancelled.
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # The loader opens eight connections at once and the default queue holds five: on a busy machine the
+    # rest are refused, which the loader takes for a blocking DNS.
+    request_queue_size = 128
+
+
 def compile_client(directory):
     binary = directory / "client"
     allocator_flags = [] if sys.platform == "darwin" else ["-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc", "-lcrypto"]
@@ -122,7 +128,7 @@ def difference(a, b):
 
 
 def main():
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}"
     with tempfile.TemporaryDirectory(prefix="ps5-react-images-") as temporary:
@@ -136,18 +142,18 @@ def main():
                 raise AssertionError(result.stderr or f"client exited {result.returncode}")
             return json.loads(result.stdout)
 
-        def load(path, width, height, fit, fail_large_ms=0):
+        def load(path, width, height, fit, fail_large_ms=0, pixels=False):
             out = directory / "pixels"
             result = run("load", origin + path, width, height, fit, out, fail_large_ms=fail_large_ms)
-            return result, (argb(out, result["width"], result["height"]) if result["ready"] else None)
+            return result, (argb(out, result["width"], result["height"]) if pixels else None)
 
         source = photo(1600, 1200)
         # Cover crops to the box's aspect ratio, then shrinks to the box with a box filter.
-        result, image = load("/photo.png", 300, 300, COVER)
+        result, image = load("/photo.png", 300, 300, COVER, pixels=True)
         assert (result["width"], result["height"], result["opaque"]) == (300, 300, True), result
         expected = source.crop((200, 0, 1400, 1200)).resize((300, 300), Image.BOX)
         assert difference(image, expected) < 1.5, difference(image, expected)
-        result, image = load("/photo.jpg", 320, 120, COVER)
+        result, image = load("/photo.jpg", 320, 120, COVER, pixels=True)
         assert (result["width"], result["height"]) == (320, 120), result
         assert difference(image, source.crop((0, 300, 1600, 900)).resize((320, 120), Image.BOX)) < 3
         # Contain keeps the whole image inside the box; nothing is enlarged.
@@ -162,7 +168,7 @@ def main():
         result, _ = load("/photo.png", 10, 10, NONE)
         assert (result["width"], result["height"]) == (1600, 1200), result
         # Alpha is premultiplied and reported, so the engine blends only images that need it.
-        result, image = load("/logo.png", 200, 100, CONTAIN)
+        result, image = load("/logo.png", 200, 100, CONTAIN, pixels=True)
         assert (result["width"], result["height"], result["opaque"]) == (200, 100, False), result
         assert image.getpixel((0, 0))[3] == 0 and image.getpixel((100, 50)) == (250, 250, 250, 255)
         # The vivid colour is the dominant saturated hue at full brightness; grey art has none.

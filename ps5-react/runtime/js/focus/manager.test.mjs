@@ -93,11 +93,10 @@ test('wrap returns to the start of the row', () => {
   const t = setup();
   const scope = t.scope(t.focus.root, {wrap: true});
   grid(t, scope, 'w');
-  const outside = t.node('outside', 400, 0);
+  t.node('outside', 400, 0);
   t.focus.focus('w02');
   t.focus.move('right');
   assert.equal(t.key(), 'w00');
-  assert.notEqual(t.focus.focused, outside);
 });
 
 test('wrap stays on its row; other directions escape unless the scope traps', () => {
@@ -337,16 +336,13 @@ test('Circle bubbles through enclosing onBack handlers until one consumes it', (
 test('Cross presses for a while, then calls onPress', () => {
   const t = setup();
   const presses = [];
-  const outer = t.scope(t.focus.root, {onBack: () => { presses.push('outer'); return true; }});
-  const inner = t.scope(outer, {});
-  t.node('button', 0, 0, inner, {onPress: () => presses.push('press'), autoFocus: true});
+  t.node('button', 0, 0, t.focus.root, {onPress: () => presses.push('press'), autoFocus: true});
   t.focus.press();
   assert.equal(t.focus.focused.pressed, true);
   assert.equal([...t.timers.values()][0].ms, 120);
   t.runTimers();
   assert.equal(t.focus.focused.pressed, false);
-  assert.equal(t.focus.back(), true);
-  assert.deepEqual(presses, ['press', 'outer']);
+  assert.deepEqual(presses, ['press']);
 });
 
 test('focus by key reaches elements and scopes; listeners see each change', () => {

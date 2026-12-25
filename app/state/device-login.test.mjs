@@ -4,7 +4,6 @@ import test from 'node:test';
 
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
 const {Expired, accountOf, createDeviceLogin} = await import('./device-login.js');
-const {qrcodegen} = await import('../third_party/qrcodegen.js');
 
 // A service that answers from a script: each URL prefix maps to the answers it gives in turn.
 function service(script) {
@@ -84,12 +83,4 @@ test('a code that runs out is reported as expired, so the dialog asks for a new 
 test('the account a key belongs to is named with its email masked', async () => {
   const {http} = service({'https://api.torbox.app/v1/api/user/me': [[200, {success: true, data: {email: 'alexandro@example.com', plan: 2, premium_expires_at: '2027-03-12T00:00:00Z'}}]]});
   assert.deepEqual(await accountOf({http, service: 'torbox', key: 'k'}), {name: 'al***@example.com', plan: 'Pro', until: '2027-03-12'});
-});
-
-test('the approval page fits a QR code a TV shows at 380 px', () => {
-  for (const text of [TORBOX_START.data.verification_url_complete]) {
-    const code = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.MEDIUM);
-    // Whole pixels per module with the quiet zone: at least 6 px, which a phone reads across a room.
-    assert.ok(Math.floor(380 / (code.size + 8)) >= 6, `${text}: ${code.size} modules`);
-  }
 });

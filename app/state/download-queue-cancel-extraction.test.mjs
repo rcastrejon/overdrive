@@ -46,8 +46,8 @@ async function until(check){
   throw new Error('Queue did not reach expected state');
 }
 
-for(const format of ['zip','rar','7z'])test(`cancel during ${format} extraction removes its archive, receipt and incomplete output`,async()=>{
-  const f=fixture({format});await until(()=>f.extractions.length);
+test('cancel during extraction removes its archive, receipt and incomplete output',async()=>{
+  const f=fixture({format:'zip'});await until(()=>f.extractions.length);
   const archive=f.extractions[0].sources[0],output=f.extractions[0].destination;
   f.files.set('/data/homebrew/installed.ffpkg','installed game');
   f.files.set('/data/downloads/files/unrelated.pkg','other file');

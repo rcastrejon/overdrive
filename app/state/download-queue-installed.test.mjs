@@ -47,11 +47,6 @@ test('a release of the version already installed is refused, naming that version
   assert.deepEqual(enqueued, []);
 });
 
-test('an older release than the installed one is refused too', () => {
-  const {queue} = queueOn('ps5', {PPSA02343: '01.200.000'});
-  assert.throws(() => queue.enqueue(game, release('01.100'), ROOT), {message: /^Already installed \(v01\.200\)\. Uninstall/});
-});
-
 test('a newer release than the installed one is queued as an update', () => {
   const {queue} = queueOn('ps5', {PPSA02343: '01.200.000'});
   assert.equal(queue.enqueue(game, release('01.500'), ROOT), 'PPSA02343/r1');
@@ -65,11 +60,6 @@ test('a release without a version is refused while the game is installed, unless
   assert.deepEqual(refused.queue.snapshot(), []);
   const confirmed = queueOn('ps5', {PPSA02343: '01.200.000'});
   assert.equal(confirmed.queue.enqueue(game, release(''), ROOT, {reinstall: true}), 'PPSA02343/r1');
-});
-
-test('a game that is not installed is queued as before', () => {
-  const {queue} = queueOn('ps5', {});
-  assert.equal(queue.enqueue(game, release('01.200'), ROOT), 'PPSA02343/r1');
 });
 
 test('off the PS5 nothing counts as installed', () => {

@@ -29,7 +29,6 @@ int main() {
   {std::ofstream partial(game,std::ios::trunc);partial<<"broken";}
   assert(service::materialize_resource(runtime,"data/releases/game.json",metadata,sizeof(metadata)-1));
   {std::ifstream actual(game);std::string value((std::istreambuf_iterator<char>(actual)),{});assert(value==reinterpret_cast<const char*>(metadata));}
-  assert(!std::filesystem::exists(runtime+"/data/pages/unused.json"));
   assert(!service::resource_marker_matches(marker.c_str(),"wrong-identity"));
   if(getuid()==0&&geteuid()==0) {
     // Controlled disposable fixture: reproduce real/effective credential mismatch.

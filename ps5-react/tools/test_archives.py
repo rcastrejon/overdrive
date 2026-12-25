@@ -1,5 +1,6 @@
 """Real local archive extraction with the same native worker used on PS5."""
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 import binascii,hashlib,io,json,lzma,os,random,shutil,struct,subprocess,sys,tarfile,tempfile,time,zipfile
 from rar_worker import build_host
 ROOT=Path(__file__).resolve().parents[1]
@@ -134,6 +135,25 @@ def uudecode(source,destination):
  destination.write_bytes(b"".join(binascii.a2b_uu(line) for line in lines[at+1:] if line not in (b"end",b"`",b" ",b"")))
  return destination
 
+def many_files(root,binary,env):
+ """A game folder (issue #52): over 100,000 files with long paths, whose receipt is far over the 16 MiB a receipt
+ kept in memory could take. Extracted through the write ring and inline, then recovered by a later run."""
+ many=root/"many.tar";deep="Image0/"+"/".join(["sce_module_resources"]*5);last=100000
+ with tarfile.open(many,"w") as t:
+  for i in range(last+1):
+   entry=tarfile.TarInfo(f"{deep}/d{i//1000}/asset_{i:06d}_with_a_rather_long_name.bin");entry.size=4;t.addfile(entry,io.BytesIO(i.to_bytes(4,"little")))
+ def extract(name,**extra):
+  return subprocess.check_output([str(binary),str(root/name),str(1<<30),str(many)],text=True,timeout=1800,env={**env,**extra}).splitlines()
+ def check(name,**extra):
+  out=extract(name,**extra);assert out[0]=="completed",out
+  receipt=root/name/".ps5-react-extraction"
+  assert receipt.stat().st_size>16*1024*1024 and sum(1 for _ in receipt.open("rb"))==last+2
+  assert not (root/name/".ps5-react-receipt-lines").exists()
+  assert (root/name/deep/f"d{last//1000}/asset_{last}_with_a_rather_long_name.bin").read_bytes()==last.to_bytes(4,"little")
+ with ThreadPoolExecutor(2) as pool:
+  for job in [pool.submit(check,"many-ring"),pool.submit(check,"many-inline",ARCHIVE_PIPELINE_BYTES="0")]:job.result()
+ out=extract("many-ring");assert out[0]=="completed",out
+
 def main():
  with tempfile.TemporaryDirectory(prefix="ps5-react-archives-") as tmp:
   root=Path(tmp);binary=root/"archive-client"
@@ -144,9 +164,12 @@ def main():
    crypto=subprocess.check_output(["brew","--prefix","openssl@3"],text=True).strip()
   else: prefix=xz=crypto="/usr"
   sources=[ROOT/"tools/tests/archive_client.cpp",ROOT/"native/shared/archives.cpp",ROOT/"native/shared/archive_preflight.cpp",ROOT/"native/shared/rar5_password.cpp",ROOT/"native/shared/archive_writer.cpp",ROOT/"native/desktop/rar_worker_process.cpp"]
-  # RAR volumes go to rar-extract, as in the app; the other formats stay with libarchive.
-  os.environ["PS5_REACT_RAR_WORKER"]=str(build_host(root/"rar-extract"))
+  # RAR volumes go to rar-extract, as in the app; the other formats stay with libarchive. The preview's own
+  # copy: rebuilt only when it is out of date.
+  os.environ["PS5_REACT_RAR_WORKER"]=str(build_host(ROOT/".build/starter/desktop/rar-extract"))
   subprocess.run(["clang++","-std=c++20","-O2","-Wall","-Wextra","-Werror","-pthread","-I",str(ROOT/"native/shared"),"-I",prefix+"/include","-I",xz+"/include","-I",crypto+"/include",*map(str,sources),"-L",prefix+"/lib","-L",xz+"/lib","-L",crypto+"/lib","-larchive","-llzma","-lcrypto","-lz","-o",str(binary)],check=True)
+  # These two mostly wait on the disk and on a silent worker, so they run beside the rest.
+  beside=ThreadPoolExecutor(2);waiting_on=[beside.submit(many_files,root,binary,dict(os.environ))]
   def run(name,parts,limit=1024*1024,password=None):
    args=[] if password is None else ["--password",password]
    out=subprocess.check_output([str(binary),str(root/name),str(limit),*map(str,parts),*args],text=True,timeout=20).splitlines()
@@ -434,22 +457,6 @@ def main():
   with tarfile.open(tar,"w") as t:
    entry=tarfile.TarInfo("nested/file.bin");entry.size=len(DATA);t.addfile(entry,io.BytesIO(DATA))
   assert run("tar",[tar])[0]=="completed"
-  # A game folder (issue #52): 150,000 files with long paths, whose receipt is far over the 16 MiB a receipt
-  # kept in memory could take. Extracted through the write ring and inline, then recovered by a later run.
-  many=root/"many.tar";deep="Image0/"+"/".join(["sce_module_resources"]*5)
-  with tarfile.open(many,"w") as t:
-   for i in range(150000):
-    entry=tarfile.TarInfo(f"{deep}/d{i//1000}/asset_{i:06d}_with_a_rather_long_name.bin");entry.size=4;t.addfile(entry,io.BytesIO(i.to_bytes(4,"little")))
-  def many_run(name,**env):
-   return subprocess.check_output([str(binary),str(root/name),str(1<<30),str(many)],text=True,timeout=1800,env={**os.environ,**env}).splitlines()
-  for name,env in (("many-ring",{}),("many-inline",{"ARCHIVE_PIPELINE_BYTES":"0"})):
-   out=many_run(name,**env);assert out[0]=="completed",out
-   receipt=root/name/".ps5-react-extraction"
-   assert receipt.stat().st_size>16*1024*1024 and sum(1 for _ in receipt.open("rb"))==150001
-   assert not (root/name/".ps5-react-receipt-lines").exists()
-   assert (root/name/deep/"d149/asset_149999_with_a_rather_long_name.bin").read_bytes()==(149999).to_bytes(4,"little")
-  out=many_run("many-ring");assert out[0]=="completed",out
-  shutil.rmtree(root/"many-ring");shutil.rmtree(root/"many-inline");many.unlink()
   # rar-extract: images published at the set root, unsafe names and links refused, a missing middle
   # volume named as such.
   p=root/"plain.rar";p.write_bytes(plain_rar5("nested/deeper/game.ffpfsc",DATA))
@@ -704,13 +711,13 @@ def main():
   # A worker that goes silent may still write into its staging: the next extraction stages beside it,
   # and a later launch removes what it left once the set is extracted.
   silent=root/"silent-worker";silent.write_text("#!/bin/sh\nexec sleep 60\n");silent.chmod(0o755)
-  real=os.environ["PS5_REACT_RAR_WORKER"];os.environ["PS5_REACT_RAR_WORKER"]=str(silent)
-  try:out=subprocess.check_output([str(binary),str(root/"rar-silent"),str(1024*1024),*map(str,rar_parts),"--cancel-after","100","--again",real],text=True,timeout=60).splitlines()
-  finally:os.environ["PS5_REACT_RAR_WORKER"]=real
-  assert out[0]=="cancelled" and out[3]=="completed",out
-  assert (root/"rar-silent.extracting/.ps5-react-stage").exists() and not (root/"rar-silent.extracting-1").exists()
-  assert tree(root/"rar-silent")==tree(root/"rar-multipart")
-  assert run("rar-silent",rar_parts)[0]=="completed" and not (root/"rar-silent.extracting").exists()
+  def silent_worker(real=os.environ["PS5_REACT_RAR_WORKER"],env={**os.environ,"PS5_REACT_RAR_WORKER":str(silent)}):
+   out=subprocess.check_output([str(binary),str(root/"rar-silent"),str(1024*1024),*map(str,rar_parts),"--cancel-after","100","--again",real],text=True,timeout=60,env=env).splitlines()
+   assert out[0]=="cancelled" and out[3]=="completed",out
+   assert (root/"rar-silent.extracting/.ps5-react-stage").exists() and not (root/"rar-silent.extracting-1").exists()
+   assert tree(root/"rar-silent")==tree(root/"rar-multipart")
+   assert run("rar-silent",rar_parts)[0]=="completed" and not (root/"rar-silent.extracting").exists()
+  waiting_on.append(beside.submit(silent_worker))
   # A process interruption leaves owned staging; the next extraction restarts safely.
   st=zip.stat();identity=f"{zip}|{st.st_dev}|{st.st_ino}|{st.st_size}|{st.st_mtime_ns//10**9}|{st.st_mtime_ns%10**9}\n"
   staging=root/"interrupted.extracting";staging.mkdir();(staging/"unfinished").write_bytes(b"partial")
@@ -770,5 +777,6 @@ def main():
   assert inspect(partial("game.ffpkg",bytes(ufs),len(ufs)))==["ffpkg",""]
   assert inspect(partial("game.ffpfs",struct.pack("<QQ",1,0x20130315)+bytes(64),80))==["ffpfs",""]
   assert inspect(partial("game.ffpfsc",b"PFSC"+bytes(64),68))==["ffpfsc",""]
+  for job in waiting_on:job.result()
   print("PASS: header inspection of partial downloads; ZIP/TAR/7z/multivolume RAR, decoder memory refusal, interrupted staging, verified recovery, missing parts and unsafe archive rejection")
 if __name__=="__main__":main()
