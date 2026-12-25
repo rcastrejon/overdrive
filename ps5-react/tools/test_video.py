@@ -10,10 +10,10 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cli import desktop  # noqa: E402
+from cli import test_target  # noqa: E402
 from common import ROOT  # noqa: E402
 
-_, build = desktop(ROOT / "apps/starter", target="ps5-react-video-test")
+build = test_target(ROOT / "apps/starter", "ps5-react-video-test")
 media = ROOT / "tools/tests/media"
 result = subprocess.run([build / "ps5-react-video-test", media / "clip-320x180-h264-aac.mp4",
                          media / "clip-320x180-subtitled.mkv", media / "clip-subtitles.srt",

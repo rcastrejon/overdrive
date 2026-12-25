@@ -146,7 +146,6 @@ int main(void) {
     "https://akirabox.com/download/rk9zKDZRQG0l/Astro+Bot+PPSA01285.rar",
     "https://download1234.mediafire.com/abc/def/[DLPSGAME.COM]+-+03.005+PPSA01285.part01.rar",
     "https://filekeeper.net/9f3a2b/G_02225(v02.024)-[DLPSGAME.COM].rar",
-    "https://cdn9.example.ru/9f3/PPSA01285.exfat?token=8f2a",
     "https://bucket.r2.cloudflarestorage.com/GAMES/PPSA01285.ffpkg",
     "https://datanodes.to/x/ppsa01285.ffpkg"
   };

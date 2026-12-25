@@ -3,6 +3,7 @@
 # Additional attribution term: see LICENSE-ATTRIBUTION.
 """Developer entry point. Build and preview only; no console communication."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 import os
@@ -17,6 +18,9 @@ from common import ROOT, app_config, app_files, bundle, dependency, layout_direc
 from rar_worker import build_host
 from text_fonts import harfbuzz, sheenbidi
 import ffmpeg
+
+# Test programs `npm test` builds with the preview, before the scripts that run them start side by side.
+PREBUILT = ("ps5-react-video-test", "ps5-react-passthrough-test")
 
 
 def sandbox(app):
@@ -54,7 +58,8 @@ def desktop(app, test=False, target="ps5-react-preview", resolution=None):
          f"-DER_ROOT={er}", f"-DHUI_ROOT={hui}", f"-DFETCHCONTENT_SOURCE_DIR_QUICKJS={quickjs}", f"-DAPP_GENERATED={generated}", f"-DAPP_LAYOUT={directory}",
          f"-DAPP_LAYOUT_WIDTH={layout[0]}", f"-DAPP_LAYOUT_HEIGHT={layout[1]}", f"-DSTB_IMAGE_DIR={stb_image()}", f"-DHB_ROOT={harfbuzz()}", f"-DSB_ROOT={sheenbidi()}", f"-DFFMPEG_PREFIX={ffmpeg.desktop()}", "-DCMAKE_BUILD_TYPE=Release"],
         log=build / "configure.log")
-    run(["cmake", "--build", build, "--target", target, "-j", "6"], log=build / "build.log")
+    targets = [target, *(PREBUILT if test else ())]
+    run(["cmake", "--build", build, "--target", *targets, "-j", "6"], log=build / "build.log")
     # RAR sets extract in this separate program, which the preview finds beside itself.
     build_host(build / "rar-extract")
     command = [build / "ps5-react-preview", directory / "app.bundle.js"]
@@ -66,20 +71,34 @@ def desktop(app, test=False, target="ps5-react-preview", resolution=None):
             log=ROOT / ".build/tailwind-test.log")
         if app != ROOT / "apps/starter":
             raise ValueError("The scripted UI test belongs to starter; use preview for other apps")
-        run(["python3", ROOT / "tools/test_resources.py"], log=ROOT / ".build/resource-test.log")
-        run(["python3", ROOT / "tools/test_archives.py"], log=ROOT / ".build/archive-test.log")
-        run(["python3", ROOT / "tools/test_removals.py"], log=ROOT / ".build/removal-test.log")
-        run(["python3", ROOT / "tools/test_network.py"], log=ROOT / ".build/network-test.log")
-        run(["python3", ROOT / "tools/test_images.py"], log=ROOT / ".build/image-test.log")
-        run(["python3", ROOT / "tools/test_text.py"], log=ROOT / ".build/text-test.log")
-        run(["python3", ROOT / "tools/test_video.py"], log=ROOT / ".build/video-test.log")
-        run(["python3", ROOT / "tools/test_passthrough.py"], log=ROOT / ".build/passthrough-test.log")
-        run(["python3", ROOT / "tools/test_browser_capture.py"], log=ROOT / ".build/browser-capture-test.log")
-        run(["python3", ROOT / "tools/test_browser_capture_api.py"], log=ROOT / ".build/browser-capture-api-test.log")
-        run(["python3", ROOT / "tools/test_helper_reply.py"], log=ROOT / ".build/helper-reply-test.log")
-        run(["python3", ROOT / "tools/test_service_resource_io.py"], log=ROOT / ".build/service-resource-test.log")
+        native_tests()
         command.append("--self-test")
     return command, build
+
+
+def test_target(app, target):
+    """The build directory holding a test program: `npm test` built it already, a script run alone builds it."""
+    if os.environ.get("PS5_REACT_PREBUILT") and target in PREBUILT: return ROOT / ".build" / app.name / "desktop"
+    return desktop(app, target=target)[1]
+
+
+def native_tests():
+    """The native test scripts, side by side: they spend most of their time waiting on servers and clocks.
+    Each writes its own log; every script finishes before the failures are reported together."""
+    env = {**os.environ, "PS5_REACT_PREBUILT": "1"}
+    names = ("resources", "archives", "removals", "network", "images", "text", "video", "passthrough",
+             "browser_capture", "browser_capture_api", "helper_reply", "service_resource_io")
+
+    def one(name):
+        started = time.monotonic()
+        run(["python3", ROOT / f"tools/test_{name}.py"], env=env, log=ROOT / f".build/{name.replace('_', '-')}-test.log")
+        print(f"PASS: {name} ({time.monotonic() - started:.1f} s)", flush=True)
+
+    with ThreadPoolExecutor(6) as pool:
+        # The longest start first, so none of them is left running alone at the end.
+        jobs = {name: pool.submit(one, name) for name in sorted(names, key=("text", "archives", "network", "video", "images").__contains__, reverse=True)}
+    failed = [f"{name}: {job.exception()}" for name, job in jobs.items() if job.exception()]
+    if failed: raise RuntimeError("Native tests failed\n" + "\n".join(failed))
 
 
 def doctor():

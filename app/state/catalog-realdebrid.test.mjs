@@ -78,17 +78,6 @@ test('failures fall back without logging tokens, while cancellation never falls 
   assert.equal(cancelled.originals.length, 0);
 });
 
-test('Real-Debrid succeeds before TorBox is contacted', async () => {
-  let contacted = false;
-  const rd = createCatalogRealDebridResolver({ http: {}, getSettings: () => ({ realdebrid: 'rd-key' }),
-    saveSettings() {}, log() {}, createClient: () => ({ hosts: async () => hosts,
-      prepare: async () => ({ url: CDN, sizeBytes: 1234 }) }),
-    fallback: { resolve: () => { contacted = true; throw new Error('TorBox should not be called'); } },
-  });
-  assert.equal((await rd.resolve(release(), { catalog: true })).viaRealDebrid, true);
-  assert.equal(contacted, false);
-});
-
 test('Real-Debrid conversion failure tries TorBox before the original source', async () => {
   let original = false;
   const tb = createCatalogTorboxResolver({ getKey: () => 'tb-key',

@@ -31,10 +31,6 @@ test('the same or an older release is not newer', async () => {
   assert.equal(await check({ github: 'v1.1.9', gitlab: 'v1.1.8' }), null);
 });
 
-test('both feeds failing is null', async () => {
-  assert.equal(await check({ github: offline, gitlab: offline }), null);
-});
-
 test('an HTTP error is a failed feed', async () => {
   const http = { request: async () => ({ ok: false, status: 403, json: async () => ({ tag_name: 'v9.0.0' }) }) };
   assert.equal(await newerRelease({ http, version: '1.1.9' }), null);

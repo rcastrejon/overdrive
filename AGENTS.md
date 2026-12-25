@@ -38,7 +38,7 @@ node tools/mock-torbox.mjs -- npm run preview:mac
 
 ### Tests
 
-`npm test` covers only the framework (native, runtime, rendering snapshots) and compiles the desktop host. It does not run the app, remote or tools tests, which are run directly (below). On macOS, run the framework suite through the venv launcher instead; it takes about 7 minutes:
+`npm test` covers only the framework (native, runtime, rendering snapshots) and compiles the desktop host. It does not run the app, remote or tools tests, which are run directly (below). Its native scripts (`ps5-react/tools/test_*.py`) run side by side, so a new one must use its own ports and temporary files. On macOS, run the framework suite through the venv launcher instead; it takes about 80 seconds once built, about 2 minutes the first time:
 
 ```sh
 cd ps5-react && CC=clang CXX=clang++ sh tools/mac-run.sh test
@@ -55,8 +55,7 @@ python3 -P tools/test_import_pegasus.py                # one importer test file
 node --test ps5-react/runtime/js/*.test.mjs            # framework JS, without the native build
 ```
 
-- `app/browse/picks.test.mjs` and `app/state/facet-summary.test.mjs` fail under plain Node with `Unknown file extension ".png"`, because `app/data/catalog.js` imports a PNG.
-- App modules import `@ps5-react/core`, which only the bundler resolves. Tests that need it register `app/state/download-queue-test-loader.mjs`, which stubs it. Most state modules avoid the problem by exporting a `create…({fs, http, …})` factory; keep new logic testable the same way.
+- App modules import `@ps5-react/core`, which only the bundler resolves. Tests that need it register `app/state/download-queue-test-loader.mjs`, which stubs it and the PNG that `app/data/catalog.js` imports. Most state modules avoid the problem by exporting a `create…({fs, http, …})` factory; keep new logic testable the same way.
 - `remote/test/native-integration.test.mjs` is skipped unless `OVERDRIVE_SERVICE_BIN` is set, and is meant only for an isolated container because it writes to `/data` and `/mnt`.
 
 ## Architecture

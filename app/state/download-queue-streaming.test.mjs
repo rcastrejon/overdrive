@@ -109,10 +109,10 @@ function harness({head = PS4_HEAD, status = 206, console: answer = 'accepted', p
   const queue = createDownloadQueue({
     fs, http, downloads, packages, formats,
     dataDir: '/data', platform,
-    archives: {streams: true, supportsAsyncInspection: false, inspect: () => ({kind: null})},
+    archives: {streams: true, supportsAsyncInspection: true, inspectAsync: async () => ({kind: null}), inspect: () => ({kind: null})},
     notifications: {show() {}}, power: {keepAwake() {}},
     sources: {resolve: async entry => ({url: entry.url, ...(Object.keys(originHeaders).length ? {headers: originHeaders} : {})})},
-    helper, archiveAuth, streamWatchMs, background,
+    helper, archiveAuth, streamWatchMs, background, serveWatchMs: 20,
   });
   const release = {id: 'source-1', filename: format === 'binary' ? 'game.binary' : 'game.' + format,
     url: redirect ? 'https://host.example/f/abc' : url, format, provider: 'vikingfile'};
@@ -310,8 +310,10 @@ test('after a restart the package is served again on its own token and port, wit
 
 test('a package served more than a week ago, or already fetched, is not served again', async () => {
   const old = harness({saved: servedJob({token: 'c'.repeat(64), port: 41000, origin: 'https://cdn.example/file.pkg', total: 4e9, file: 'game.pkg', since: Date.now() - 8 * 24 * 3600e3})});
+  await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(old.proxied.length, 0);
   const done = harness({saved: servedJob({token: 'd'.repeat(64), port: 41000, origin: 'https://cdn.example/file.pkg', total: 4e9, file: 'game.pkg', since: Date.now(), done: true})});
+  await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(done.proxied.length, 0);
 });
 
@@ -428,12 +430,6 @@ test('headless downloads retain foreground throughput and provider connection ca
   }
 });
 
-test('headless downloads from the TorBox CDN take sixteen connections', async () => {
-  const fixture = harness({format: 'binary', streamMode: 'here', background: true, url: 'https://download.tb-cdn.io/file.pkg'});
-  await settled(fixture);
-  assert.equal(fixture.enqueued[0].connections, 16);
-});
-
 test('new TorBox CDN downloads request 128 MiB ranges, other hosts 4 MiB', async () => {
   const torbox = harness({format: 'binary', streamMode: 'here', background: true, url: 'https://download.tb-cdn.io/file.pkg'});
   await settled(torbox);
@@ -540,7 +536,7 @@ test('native registration can wait in the system queue before its first byte', a
 test('repeated byte ranges do not finish an incompletely served package', async () => {
   const proxy = {token: 'b'.repeat(64), port: 41234, origin: 'https://cdn.example/file.pkg', total: 4e9, file: 'game.pkg', since: Date.now()};
   const fixture = harness({saved: servedJob(proxy), delivered: () => 5e9, unique: () => 1e9});
-  await new Promise(resolve => setTimeout(resolve, 3200));
+  await new Promise(resolve => setTimeout(resolve, 200));
   const job = fixture.queue.snapshot().find(item => item.id === fixture.id);
   assert.equal(job.proxy.done, undefined);
   assert.equal(job.message, 'downloads.proxyProgress');
