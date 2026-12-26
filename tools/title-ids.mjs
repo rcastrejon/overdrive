@@ -8,12 +8,11 @@
 //
 //   node tools/title-ids.mjs            what it would write
 //   node tools/title-ids.mjs --write    from the newest list, whose commit the file records
-//   node tools/title-ids.mjs --check    exits 1 when the file is stale against the commit it records
 //   --lists DIR                         reads DIR/PS4.tsv and DIR/PS5.tsv instead of GitHub
 //
 // Run it after the importers, before a build. The lists are andshrew/PlayStation-Titles (MIT).
 import {register} from 'node:module';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -21,20 +20,13 @@ import {parseArgs} from 'node:util';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const app = resolve(root, 'app');
 const out = resolve(app, 'data/title-ids.js');
-const {values: options} = parseArgs({options: {write: {type: 'boolean'}, check: {type: 'boolean'}, lists: {type: 'string'}}});
+const {values: options} = parseArgs({options: {write: {type: 'boolean'}, lists: {type: 'string'}}});
 
 register(pathToFileURL(resolve(app, 'state/download-queue-test-loader.mjs')).href, pathToFileURL(`${root}/`).href);
 const {games, twins} = await import(pathToFileURL(resolve(app, 'data/catalog.js')).href);
-const {misfiledIds} = await import(pathToFileURL(resolve(app, 'data/misfiled-ids.js')).href);
 
-const current = existsSync(out) ? readFileSync(out, 'utf8') : '';
 const LIST = 'github.com/andshrew/PlayStation-Titles';
-const recorded = current.match(new RegExp(`${LIST} at (\\S+)`))?.[1];
-if (options.check && !options.lists && !/^[0-9a-f]{40}$/.test(recorded)) {
-  console.error('title-ids: app/data/title-ids.js names no commit of the list, run "node tools/title-ids.mjs --write"');
-  process.exit(1);
-}
-const commit = options.check ? recorded : options.lists ? 'local-files' : await download(
+const commit = options.lists ? 'local-files' : await download(
   'https://api.github.com/repos/andshrew/PlayStation-Titles/commits/main', {accept: 'application/vnd.github.sha'});
 const lists = await Promise.all(['PS4', 'PS5'].map((console) => options.lists
   ? readFileSync(resolve(options.lists, `${console}.tsv`), 'utf8')
@@ -44,7 +36,7 @@ const sony = new Map(lists.flatMap(parseList).map((title) => [title.id, title]))
 const all = [...games, ...twins];
 const inCatalog = new Set(all.map((game) => game.id));
 const consoleOf = (id) => id[0];
-const byConcept = Map.groupBy(all.filter((game) => sony.get(game.id)?.concept && !misfiledIds.includes(game.id)), (game) => sony.get(game.id).concept);
+const byConcept = Map.groupBy(all.filter((game) => sony.get(game.id)?.concept), (game) => sony.get(game.id).concept);
 const index = new Map();
 for (const {id, concept, name} of sony.values()) {
   const related = byConcept.get(concept);
@@ -64,17 +56,9 @@ var titleIds = ${JSON.stringify(rows.join(' '))};
 export { titleIds };
 `;
 
-if (options.check) {
-  if (current !== text) {
-    console.error('title-ids: app/data/title-ids.js is stale, run "node tools/title-ids.mjs --write"');
-    process.exit(1);
-  }
-  console.log(`title-ids: up to date (${count} IDs)`);
-} else {
-  if (options.write) writeFileSync(out, text);
-  console.log(`title-ids: ${count} IDs, ${Math.round(text.length / 1024)} KiB, from ${commit}`);
-  console.log(options.write ? 'title-ids: wrote app/data/title-ids.js' : 'title-ids: nothing written, --write writes it');
-}
+if (options.write) writeFileSync(out, text);
+console.log(`title-ids: ${count} IDs, ${Math.round(text.length / 1024)} KiB, from ${commit}`);
+console.log(options.write ? 'title-ids: wrote app/data/title-ids.js' : 'title-ids: nothing written, --write writes it');
 
 async function download(url, headers) {
   const response = await fetch(url, {headers});
@@ -100,5 +84,5 @@ function likeliest(id, name, related) {
 }
 
 function wordsOf(name) {
-  return new Set(name.replace(/[™®©]/g, ' ').normalize('NFKC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u));
+  return new Set(name.toLowerCase().split(/[^\p{L}\p{N}]+/u));
 }

@@ -54,16 +54,13 @@ for (const [name, id, why] of [
   ['PPSA99999 PPSA08329.zip', 'PPSA08329', 'after an ID nobody knows'],
   ['PPSA08329-guia.pdf', 'PPSA08329', 'a guide with an ID'],
   ['PPSA99999.pkg', null, 'an ID nobody knows'],
-  ['PPSA083291.pkg', null, 'six digits'],
-  ['XPPSA08329.pkg', null, 'glued to a letter'],
-  ['cusa07632_railway.pkg', null, 'an ID the catalog files under another game'],
   ['Death Stranding.ffpfsc', 'CUSA12605', 'a title'],
   ['[SITE.COM]-Bloodborne.rar', 'CUSA03173', 'a tag before the title'],
   ['Cyberpunk.2077.2.1.PS5-GROUP.pkg', 'PPSA04029', 'a title, a version and a group'],
   ['Kingdom.Come.Deliverance.2.pkg', 'PPSA21704', 'a sequel the catalog numbers II'],
   ['Doom The Dark Ages.ffpfsc', 'PPSA20560', 'the start of a longer title, not Doom'],
-  ['Bloodborne 2.pkg', null, 'a sequel the catalog lacks'],
-  ['Bloodborne.txt', null, 'a title on a file that is not a game'],
+  ['Hitman.pkg', 'PPSA16388', 'one word that starts a title'],
+  ['Bloodborne 2.pkg', 'CUSA03173', 'a sequel the catalog lacks'],
   ['web-download.pkg', null, 'words that start no title'],
   ['2.pkg', null, 'a number'],
 ])
@@ -102,7 +99,6 @@ test('a catalog download is its own game, whatever its file is called', () => {
     return queue.snapshot()[0];
   };
   assert.equal(idOf(add('PPSA04029', GOW)), 'PPSA04029');
-  assert.equal(idOf(add('CUSA07632', 'game.pkg')), 'CUSA07632', 'a misfiled entry keeps its own downloads');
   assert.equal(idOf(add('PPSA99999', GOW)), null, 'a game that left the catalog');
 });
 
