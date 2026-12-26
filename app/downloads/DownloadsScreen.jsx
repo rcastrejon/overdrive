@@ -12,9 +12,9 @@ import { useJobs } from './useQueue.js';
 import { formatNumber2, t } from '../i18n/core.js';
 import { SPAN_MAX, fitBytes } from '../i18n/fit.js';
 import { useT } from '../i18n/index.js';
-import { getGame } from '../state/catalog.js';
 import { BUSY, COMPLETE } from '../state/download-queue.js';
 import { downloadQueue } from '../state/downloads.js';
+import { gameOf } from '../state/job-game.js';
 import { useNavActions } from '../state/nav.jsx';
 import { Button2 } from '../ui/Button.jsx';
 import { ButtonHints } from '../ui/ButtonHints.jsx';
@@ -34,7 +34,6 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
   var EMPTY_KEY = "downloads:empty";
   // The strip's right-hand card, the one above a row's buttons.
   var STRIP_KEY = "downloads:add:debrid";
-  var gameOf = (job2) => getGame(job2.gameId) ?? null;
   function sectionOf(job2) {
     const state = job2.removingFrom ?? job2.state;
     if (BUSY.includes(state)) return "active";

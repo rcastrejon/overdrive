@@ -31,5 +31,6 @@ Each file has an H1 and one paragraph, then four H2 sections in this order: `Sub
 
 - [Start a download](./start-a-download.md): the five routes against the three PKG settings, and Back out of the question.
 - [TorBox library](./torbox-library.md): browsing the account, picking files, split archives, and its error screens.
+- [Identified downloads](./identified-downloads.md): the cover, page and buttons of a download added from a link or a debrid service.
 - [PKG downloads setting](./pkg-downloads-setting.md): the Settings page and "Remember my choice".
 - [Right-to-left layout](./right-to-left.md): the download screens in Arabic.
