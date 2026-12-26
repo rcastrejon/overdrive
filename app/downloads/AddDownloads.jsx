@@ -13,7 +13,6 @@ import '../assets/Inter-Regular.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/index.js';
-import { useNavActions } from '../state/nav.jsx';
 import { downloadQueue, storageRoots } from '../state/downloads.js';
 import { downloadRoot } from '../state/download-root.js';
 import { qbittorrent as qbittorrentSettings, services as serviceSettings, setService, setServices, useServices } from '../state/download-services.js';
@@ -32,7 +31,6 @@ import { StreamChoiceDialog } from '../game/StreamChoiceDialog.jsx';
 import { LibraryDialog } from './LibraryDialog.jsx';
 import { URLDialog } from './URLDialog.jsx';
 import { PhoneSetup } from './PhoneSetup.jsx';
-import { primaryKey } from './DownloadRow.jsx';
 import { Button2 } from '../ui/Button.jsx';
 import { FocusRing } from '../ui/FocusRing.jsx';
 import { Icon } from '../ui/Icon.jsx';
@@ -51,9 +49,9 @@ import { FocusScope, Http, Platform, Text, View } from '@ps5-react/core';
   }
 
   var CARD = { width: 430, height: 124, flexDirection: "row", alignItems: "center", gap: 18, borderRadius: 16, paddingHorizontal: 20, backgroundColor: colors.surface };
-  function AddCard({ icon, title, detail, onPress, focusKey, nextFocusDown }) {
+  function AddCard({ icon, title, detail, onPress, onFocus, focusKey, nextFocusDown }) {
     return /* @__PURE__ */ (0, jsxs)(View, {
-      focusKey, onPress, nextFocusDown,
+      focusKey, onPress, onFocus, nextFocusDown,
       style: (state) => [CARD, state.focused ? { backgroundColor: colors.surface2 } : null],
       children: [
         /* @__PURE__ */ (0, jsx)(FocusRing, {}),
@@ -352,11 +350,10 @@ import { FocusScope, Http, Platform, Text, View } from '@ps5-react/core';
 
   // The strip and its dialogs. The strip belongs in the page's list, where it scrolls with it, and
   // the dialogs above everything: the screen asks for both.
-  function useAddDownloads({ onAdded, down } = {}) {
+  function useAddDownloads({ onAdded, onFocus, down }) {
     const t2 = useT();
     const services = useServices();
     const account = useArchiveAccount();
-    const { focusLater } = useNavActions();
     const [dialog, setDialog] = useState(null);
     // { kind: "linkChoose" | "link" | "torrent" | "services" | "debrid" | "setup" | "ask" | "library" | "run" | "field" | "archive" | "archiveField", ... }
     // A URL dialog closes itself once its submit returns: a submit that opened the next dialog has
@@ -381,9 +378,7 @@ import { FocusScope, Http, Platform, Text, View } from '@ps5-react/core';
       const streamMode = await chooseWhere([release]);
       const id = streamMode === null ? null : addRelease(downloadQueue(), release, chosenRoot(), streamMode);
       setDialog(null);
-      if (id === null) return;
-      if (onAdded) onAdded(id);
-      else focusLater(primaryKey(id));
+      if (id !== null) onAdded(id);
     };
 
     // What comes after a setup or a question: the pasted value goes on to its service, and a card
@@ -469,9 +464,9 @@ import { FocusScope, Http, Platform, Text, View } from '@ps5-react/core';
       // Down goes to the first row of the list, which the D-pad used to pass over for the panel on the
       // right: it was the nearer thing below, not the one the player meant (2026-10-25).
       /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 14, paddingLeft: 12 }, children: [
-        /* @__PURE__ */ (0, jsx)(AddCard, { icon: "link", title: t2("add.link"), detail: t2("add.linkCardDetail"), focusKey: "downloads:add:link", nextFocusDown: down, onPress: () => setDialog({ kind: "linkChoose" }) }),
-        /* @__PURE__ */ (0, jsx)(AddCard, { icon: "qbittorrent", title: t2("add.torrent"), detail: services.address ? t2("add.torrentDetail") : t2("add.torrentSetup"), focusKey: "downloads:add:torrent", nextFocusDown: down, onPress: card }),
-        /* @__PURE__ */ (0, jsx)(AddCard, { icon: "layers", title: t2("add.debrid"), detail: t2("add.debridDetail"), focusKey: "downloads:add:debrid", nextFocusDown: down, onPress: () => setDialog({ kind: "services" }) })
+        /* @__PURE__ */ (0, jsx)(AddCard, { icon: "link", title: t2("add.link"), detail: t2("add.linkCardDetail"), focusKey: "downloads:add:link", nextFocusDown: down, onFocus, onPress: () => setDialog({ kind: "linkChoose" }) }),
+        /* @__PURE__ */ (0, jsx)(AddCard, { icon: "qbittorrent", title: t2("add.torrent"), detail: services.address ? t2("add.torrentDetail") : t2("add.torrentSetup"), focusKey: "downloads:add:torrent", nextFocusDown: down, onFocus, onPress: card }),
+        /* @__PURE__ */ (0, jsx)(AddCard, { icon: "layers", title: t2("add.debrid"), detail: t2("add.debridDetail"), focusKey: "downloads:add:debrid", nextFocusDown: down, onFocus, onPress: () => setDialog({ kind: "services" }) })
       ] })
     ] });
 
@@ -534,7 +529,7 @@ import { FocusScope, Http, Platform, Text, View } from '@ps5-react/core';
         service: dialog.service, chooseWhere,
         onAdded: (id) => {
           setDialog(null);
-          focusLater(primaryKey(id));
+          onAdded(id);
         },
         onLink: () => setDialog({ kind: "debrid", service: dialog.service }),
         onSetup: () => setDialog({ kind: "setup", service: dialog.service, next: dialog }),
