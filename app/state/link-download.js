@@ -150,4 +150,4 @@ import { webURL } from './download-sources.js';
     return queue.enqueue(linkGame(release.title), release, root, { streamMode });
   }
 
-export { addRelease, base32Hex, fileName, fileNameOf, formatOf, linkGame, linkId, linkInput, linkRelease, magnetInfo };
+export { LINK_GAME, addRelease, base32Hex, fileName, fileNameOf, formatOf, linkGame, linkId, linkInput, linkRelease, magnetInfo };

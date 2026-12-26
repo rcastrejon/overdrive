@@ -3,10 +3,11 @@
 
 import '../assets/Inter-Regular.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAddDownloads } from './AddDownloads.jsx';
-import { DownloadRow, linksOf, primaryKey } from './DownloadRow.jsx';
+import { DownloadRow } from './DownloadRow.jsx';
 import { SummaryPanel } from './SummaryPanel.jsx';
+import { linksOf, mainKey, primaryKey } from './row-buttons.js';
 import { useJobs } from './useQueue.js';
 import { formatNumber2, t } from '../i18n/core.js';
 import { SPAN_MAX, fitBytes } from '../i18n/fit.js';
@@ -25,13 +26,21 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
   var LIST_HINTS = [
     HINT.select,
     { button: "square", label: "hints.pauseResume" },
-    { button: "triangle", label: "hints.gamePage" },
     HINT.back
   ];
+  // On a row whose game has a page to open.
+  var PAGE_HINTS = [...LIST_HINTS.slice(0, -1), { button: "triangle", label: "hints.gamePage" }, HINT.back];
   var EMPTY_HINTS = [HINT.select, HINT.back];
   var EMPTY_KEY = "downloads:empty";
   // The strip's right-hand card, the one above a row's buttons.
   var STRIP_KEY = "downloads:add:debrid";
+  var gameOf = (job2) => getGame(job2.gameId) ?? null;
+  function sectionOf(job2) {
+    const state = job2.removingFrom ?? job2.state;
+    if (BUSY.includes(state)) return "active";
+    if (COMPLETE.includes(state)) return "completed";
+    return ["paused", "failed", "awaiting-browser"].includes(state) ? "stopped" : "";
+  }
   function summary(jobs) {
     const count = (states) => jobs.filter((job2) => states.includes(job2.state)).length;
     return [
@@ -51,7 +60,7 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
           DownloadRow,
           {
             job: job2,
-            game: getGame(job2.gameId) ?? { title: job2.title, art: {} },
+            game: gameOf(job2),
             autoFocus: job2 === first,
             up: links.get(job2.id).up,
             down: links.get(job2.id).down,
@@ -85,12 +94,27 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
     const [failure, setFailure] = (0, useState)("");
     const { focusLater } = useNavActions();
     const focused = (0, useRef)(null);
+    const [opensPage, setOpensPage] = (0, useState)(false);
+    const focusRow = (job2) => {
+      focused.current = job2;
+      setOpensPage(Boolean(job2 && gameOf(job2)));
+    };
+    // A download that ends or stops moves to another section, which draws its row anew: the focus goes
+    // with it. Left to the nearest button, it could land on the X of another download. A layout effect
+    // runs before that button takes the focus and becomes the focused row.
+    (0, useLayoutEffect)(() => {
+      const before = focused.current;
+      const job2 = before && jobs.find((item) => item.id === before.id);
+      if (!job2) return;
+      if (sectionOf(job2) !== sectionOf(before)) focusLater(mainKey(job2, gameOf(job2)));
+      focusRow(job2);
+    }, [jobs]);
     const latest2 = (0, useRef)(jobs);
     latest2.current = jobs;
     const neighbor = (job2) => {
       const index = latest2.current.findIndex((item) => item.id === job2.id);
       const next = latest2.current[index + 1] ?? latest2.current[index - 1];
-      return next ? primaryKey(next.id) : EMPTY_KEY;
+      return next ? mainKey(next, gameOf(next)) : EMPTY_KEY;
     };
     const [handlers] = (0, useState)(() => ({
       run(job2, name) {
@@ -104,11 +128,10 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
         }
       },
       openGame: (job2) => {
-        if (getGame(job2.gameId)) onOpenGame(job2.gameId, primaryKey(job2.id));
+        const game = gameOf(job2);
+        if (game) onOpenGame(game.id, mainKey(job2, game));
       },
-      focusRow: (job2) => {
-        focused.current = job2;
-      }
+      focusRow
     }));
     const back2 = () => {
       onBack();
@@ -124,10 +147,9 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
         return false;
       return true;
     };
-    const placed = (job2) => job2.removingFrom ?? job2.state;
-    const active2 = jobs.filter((job2) => BUSY.includes(placed(job2)));
-    const stopped = jobs.filter((job2) => ["paused", "failed", "awaiting-browser"].includes(placed(job2)));
-    const done = jobs.filter((job2) => COMPLETE.includes(placed(job2)));
+    const active2 = jobs.filter((job2) => sectionOf(job2) === "active");
+    const stopped = jobs.filter((job2) => sectionOf(job2) === "stopped");
+    const done = jobs.filter((job2) => sectionOf(job2) === "completed");
     const first = active2[0] ?? stopped[0] ?? done[0];
     // The rows in the order they are drawn, across the sections: Up and Down go from a row to the one
     // above or below it in this list, and Down from the strip's cards goes to the first of them. Up from
@@ -135,9 +157,17 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
     // which the D-pad found nearer (2026-10-25).
     const order = [...active2, ...stopped, ...done];
     const strip = { info: STRIP_KEY, primary: STRIP_KEY, delete: STRIP_KEY };
-    const near = order.map(linksOf);
+    const near = order.map((job2) => linksOf(job2, gameOf(job2)));
     const links = new Map(order.map((job2, index) => [job2.id, { up: index ? near[index - 1] : strip, down: near[index + 1] }]));
-    const add = useAddDownloads({ down: order.length ? primaryKey(order[0].id) : EMPTY_KEY });
+    const add = useAddDownloads({
+      down: order.length ? mainKey(order[0], gameOf(order[0])) : EMPTY_KEY,
+      onFocus: () => focusRow(null),
+      // A link pasted again finds its own row, which may be finished; a new one starts with Pause.
+      onAdded: (id) => {
+        const known = latest2.current.find((job2) => job2.id === id);
+        focusLater(known ? mainKey(known, gameOf(known)) : primaryKey(id));
+      }
+    });
     return /* @__PURE__ */ (0, jsx)(FocusScope, { autoFocus: true, onBack: back2, onAction, children: /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1 }, children: [
       /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "flex-end", gap: 48, paddingHorizontal: 48, paddingTop: 48, paddingBottom: 36 }, children: [
         /* @__PURE__ */ (0, jsxs)(Text, { style: { width: 1356, fontFamily: "Inter-Regular", fontSize: 30, fontWeight: 600, color: "#f2f2f3", numberOfLines: 1, ellipsizeMode: "tail", lineHeight: 42, letterSpacing: -0.75 }, children: [
@@ -157,11 +187,9 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
             /* @__PURE__ */ (0, jsx)(Section, { title: "downloads.section.completed", jobs: done, first, handlers, links })
           ] }) : /* @__PURE__ */ (0, jsx)(View, { style: { height: 480 }, children: /* @__PURE__ */ (0, jsx)(Empty, { error: error2, onBrowse }) })
         ] }) }),
-        /* @__PURE__ */ (0, jsx)(SummaryPanel, { error: error2, onFocus: () => {
-          focused.current = null;
-        } })
+        /* @__PURE__ */ (0, jsx)(SummaryPanel, { error: error2, onFocus: () => focusRow(null) })
       ] }),
-      /* @__PURE__ */ (0, jsx)(ButtonHints, { hints: jobs.length > 0 ? LIST_HINTS : EMPTY_HINTS }),
+      /* @__PURE__ */ (0, jsx)(ButtonHints, { hints: !jobs.length ? EMPTY_HINTS : opensPage ? PAGE_HINTS : LIST_HINTS }),
       add.dialogs
     ] }) });
   }
