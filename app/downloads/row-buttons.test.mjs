@@ -37,6 +37,14 @@ for (const [row, known, unknown] of ROWS)
     assert.deepEqual(buttons(row, null), unknown);
   });
 
+test('a link never offers Continue, which its game\'s page cannot answer: information opens the page', () => {
+  const link = job('awaiting-browser', {gameId: 'link'});
+  assert.deepEqual(buttons(link, GAME), ['info', 'x']);
+  assert.deepEqual(buttons(link, null), ['x']);
+  assert.equal(mainKey(link, GAME), 'downloads-info:a');
+  assert.deepEqual(linksOf(link, GAME), {info: 'downloads-info:a', primary: 'downloads-info:a', delete: 'downloads-cancel:a'});
+});
+
 test('each button does what it says', () => {
   const pressed = (row, game) => {
     const done = [];

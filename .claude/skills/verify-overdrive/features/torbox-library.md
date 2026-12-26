@@ -25,7 +25,7 @@ Preconditions:
 - **One file.** Run `verify.py go downloads:library:torrent:2`, `verify.py expect downloads:library:download`. The button reads `Download 1 file · 400 MB`.
 - **Back to the same item.** Run `verify.py press back`, `verify.py expect downloads:library:torrent:2`.
 - **Split archive.** Run `verify.py go downloads:library:torrent:3`, `verify.py expect downloads:library:download`, `verify.py press confirm`, `verify.py drive wait 5000`, `verify.py jobs`. One job holds the three parts and ends as `extracted`.
-- **Unfinished item.** Reopen the list, then run `verify.py go downloads:library:torrent:6`, `verify.py drive wait 1000`, `verify.py proof library-unready`. The screenshot says it has no files yet, and Back is the only button.
+- **Unfinished item.** Reopen the list, then run `verify.py drive focus downloads:library:torrent:5` to scroll it, `verify.py go downloads:library:torrent:6`, `verify.py drive wait 1000`, `verify.py proof library-unready`. The screenshot says it has no files yet, and Back is the only button.
 - **Refused key.** From the Downloads page run `verify.py mock badkey`, `verify.py go downloads:add:debrid downloads:debrid:torbox`, `verify.py wait downloads:library:retry`, `verify.py proof library-badkey`. The screenshot gives the reason. `plan`, `down` and `empty` show their own messages; `empty` has no Retry.
 - **Recover.** Run `verify.py mock ok`, `verify.py go downloads:library:retry`, `verify.py wait downloads:library:torrent:1`.
 - **Back out.** Run `verify.py press back`, `verify.py expect downloads:add:debrid`.

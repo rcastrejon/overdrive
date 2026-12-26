@@ -81,7 +81,13 @@ const ACCOUNT = {
     ...Array.from({ length: 60 }, (_, index) => [`Older Item ${index + 1}`,
       Array.from({ length: index === 0 ? 120 : 2 }, (_, at) => file(`Disc ${at % 3 + 1}/older-${index + 1}-${at + 1}.bin`, (at + 1) * MB))]),
   ],
-  webdl: [['Web Download', [file('web-download.pkg', 30 * MB)]]],
+  // After the first, whose id createwebdownload answers: a file whose title ID is in the catalog, and one
+  // whose ID is another region's.
+  webdl: [
+    ['Web Download', [file('web-download.pkg', 30 * MB)]],
+    ['God of War Ragnarok', [file('UP9000-PPSA08329_00-GOWRAGNAROK00000.pkg', 400 * MB)]],
+    ['Cyberpunk 2077', [file('EP4497-PPSA04027_00-00000000000000N1.pkg', 400 * MB)]],
+  ],
   usenet: [['Usenet Item', [file('usenet-item.bin', 45 * MB)]]],
 };
 // Each kind has days of its own, so the newest-first order is always the same.

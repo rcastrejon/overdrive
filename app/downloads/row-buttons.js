@@ -4,10 +4,11 @@
 
 import { STALE_PARTIAL, cause } from './errors.js';
 import { BUSY } from '../state/download-queue.js';
+import { LINK_GAME } from '../state/link-download.js';
 
   var primaryKey = (id) => `downloads:${id}`;
   var keyFor = (id, kind) => kind === "info" ? `downloads-info:${id}` : kind === "delete" ? `downloads-cancel:${id}` : primaryKey(id);
-  function primary({ state, error: error2 }, game, run, openGame) {
+  function primary({ gameId, state, error: error2 }, game, run, openGame) {
     if (state === "pausing") return { icon: "pause", label: "downloads.action.pausing", onPress: () => {
     } };
     if (BUSY.includes(state)) return { icon: "pause", label: "downloads.action.pause", onPress: () => run("pause") };
@@ -15,7 +16,8 @@ import { BUSY } from '../state/download-queue.js';
     if (state === "paused") return { icon: "play", label: "downloads.action.resume", onPress: () => run("resume") };
     if (state === "failed") return { icon: "download", label: "downloads.action.retry", onPress: () => run("resume") };
     if (state === "downloaded") return { icon: "circleCheck", label: "downloads.action.install", onPress: () => run("register") };
-    if (!game) return null;
+    // A game's page finds the browser check by the job's gameId, so it cannot continue a link's.
+    if (!game || state === "awaiting-browser" && gameId === LINK_GAME) return null;
     if (state === "awaiting-browser") return { icon: "play", label: "downloads.action.continueOnPage", onPress: openGame, page: true };
     return { icon: "chevronRight", label: "downloads.action.gamePage", onPress: openGame, page: true };
   }
