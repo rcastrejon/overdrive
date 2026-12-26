@@ -76,7 +76,8 @@ Strings live in `app/i18n/locales/*.json`, with `en.json` as the source and the 
 - `app/data/catalog.js` has one game per line in two lists: `games` is what the library shows, and `twins` holds other editions of the same work, linked by a shared `work` number. The Python tools parse this file line by line with regexes, so keep its formatting.
 - `app/data/releases/<TITLE_ID>.json` holds a game's download sources and `app/data/pages/<TITLE_ID>.json` its description and screenshots. The build packs both into `data/catalog` packs of at most 256 KiB, which `state/catalog-reader.js` reads one at a time; the preview reads the individual files. Never load the whole catalog into memory in the app.
 - `app/data/formats.js` is generated. After changing releases, run `node tools/formats-index.mjs` (`--check` reports whether it is stale).
-- `app/data/title-ids.js` is generated. It leads a title ID the catalog does not list, usually another region's, to the catalog ID of the same game. After adding games or changing titles, run `node tools/title-ids.mjs --write`. `--check` also fails when a catalog title disagrees with Sony's name for its ID: add the ID to `tools/title-ids-reviewed.json` if it is the same game, or to `app/data/misfiled-ids.js` if it is another.
+- `app/data/title-ids.js` is generated. It leads a title ID the catalog does not list to the catalog game it most likely is. After adding games, run `node tools/title-ids.mjs --write`.
+- A download from a link or a debrid service shows its most likely game (`state/job-game.js`). A wrong cover now and then is accepted: do not add checks or lists to prevent it.
 - `.github/workflows/catalog.yml` runs the importers weekly and publishes `catalog-update.json` to the `catalog` branch. The app downloads it in the background and applies it on the next launch, only when its version equals `app/version.js` (`state/catalog-update.js`).
 - Importers print a plan by default and write only with `--write`. Their usage is in each file's docstring.
 
@@ -101,6 +102,14 @@ Persist state through `state/state-dir.js`. On the console `FileSystem.dataDir` 
 ### Framework and native code
 
 App → `@ps5-react/core` (`ps5-react/runtime/js`) → the `__ps5ReactNative` bridge → `native/shared`, with platform code in `native/desktop` and `native/ps5`. A bridge change touches `native/shared/host_api.hpp`, `runtime/js/native.js`, `docs/NATIVE-API.md` and both hosts together. Pinned dependencies are changed only through `ps5-react/patches/` and `dependencies.lock.json`. See `ps5-react/docs/ARCHITECTURE.md` for threading, memory limits and rendering.
+
+## Verifying pull requests before landing
+
+These rules override the `poteto-mode` skill's Shipping playbook, which asks for one verifier per pull request.
+
+- When stacked PRs deliver one feature and will land together, use one verifier on the top PR against `patches`. Its verdict covers every PR below it. Each lower PR still needs its own tests to pass.
+- Ask the verifier only for checks the change can affect. `verify.py matrix` is for changes to how a download starts.
+- Quote in the verifier's brief every decision the user already made about the behavior. A result the user accepted is a note, not a `FAIL`.
 
 ## Releases
 

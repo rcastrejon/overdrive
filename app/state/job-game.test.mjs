@@ -47,28 +47,22 @@ test('a linked file is the game its title ID names', () => {
 
 for (const [name, id, why] of [
   ['ppsa08329.pkg', 'PPSA08329', 'lowercase'],
-  ['Ragnarok [PPSA08329] v1.06', 'PPSA08329', 'no extension, but a version'],
-  ['PPSA08329.part1.rar', 'PPSA08329', 'one volume'],
-  ['PPSA08329-app.exfat', 'PPSA08329', 'a game image'],
   ['CUSA34384.pkg', 'CUSA34384', 'a PS4 ID'],
-  ['PPSA08329 + PPSA08330.zip', 'PPSA08329', 'two editions of one game'],
-  ['PPSA08329 PPSA04029.zip', null, 'two games'],
-  ['PPSA08329 PPSA99999.zip', null, 'a game and an ID nobody knows'],
-  ['PPSA99999 PPSA08329.zip', null, 'the same, the other way round'],
-  ['PPSA99999.pkg', null, 'an ID nobody knows'],
   ['EP4497-PPSA04027_00-00000000000000N1.pkg', 'PPSA04029', 'another region\'s ID'],
-  ['PPSA04027 PPSA03974.zip', 'PPSA04029', 'two regions of one game'],
-  ['PPSA04027 PPSA08329.zip', null, 'another region\'s ID and another game'],
-  ['PPSA04030.pkg', null, 'an ID next to a known one'],
-  ['PPSA083291.pkg', null, 'six digits'],
-  ['XPPSA08329.pkg', null, 'glued to a letter'],
-  ['PPSA0832.pkg', null, 'four digits'],
-  ['God Of War Ragnarok.pkg', null, 'a title alone'],
-  ['Final Fantasy.pkg', null, 'a title of many games'],
-  ['PPSA08329-guia.pdf', null, 'not a game file'],
-  ['notas.txt', null, 'a text file'],
-  ['cusa07632_railway.pkg', null, 'an ID the catalog files under another game'],
-  ['PPSA08329 CUSA07632.zip', null, 'a game and a misfiled ID'],
+  ['CUSA25959.pkg', 'PPSA01374', 'a PS4 ID of a game the catalog has for PS5'],
+  ['PPSA08329 PPSA04029.zip', 'PPSA08329', 'the first of two games'],
+  ['PPSA99999 PPSA08329.zip', 'PPSA08329', 'after an ID nobody knows'],
+  ['PPSA08329-guia.pdf', 'PPSA08329', 'a guide with an ID'],
+  ['PPSA99999.pkg', null, 'an ID nobody knows'],
+  ['Death Stranding.ffpfsc', 'CUSA12605', 'a title'],
+  ['[SITE.COM]-Bloodborne.rar', 'CUSA03173', 'a tag before the title'],
+  ['Cyberpunk.2077.2.1.PS5-GROUP.pkg', 'PPSA04029', 'a title, a version and a group'],
+  ['Kingdom.Come.Deliverance.2.pkg', 'PPSA21704', 'a sequel the catalog numbers II'],
+  ['Doom The Dark Ages.ffpfsc', 'PPSA20560', 'the start of a longer title, not Doom'],
+  ['Hitman.pkg', 'PPSA16388', 'one word that starts a title'],
+  ['Bloodborne 2.pkg', 'CUSA03173', 'a sequel the catalog lacks'],
+  ['web-download.pkg', null, 'words that start no title'],
+  ['2.pkg', null, 'a number'],
 ])
   test(`${name}: ${id ?? 'no game'} (${why})`, () => assert.equal(idOf(linked(name)), id));
 
@@ -105,12 +99,11 @@ test('a catalog download is its own game, whatever its file is called', () => {
     return queue.snapshot()[0];
   };
   assert.equal(idOf(add('PPSA04029', GOW)), 'PPSA04029');
-  assert.equal(idOf(add('CUSA07632', 'game.pkg')), 'CUSA07632', 'a misfiled entry keeps its own downloads');
   assert.equal(idOf(add('PPSA99999', GOW)), null, 'a game that left the catalog');
 });
 
 test('the finish notice leads to the game of a linked file', () => {
   const finish = job => alertsBetween([job], [{...job, state: 'installer-required'}]).map(alert => alert.gameId);
   assert.deepEqual(finish(linked(GOW)), ['PPSA08329']);
-  assert.deepEqual(finish(linked('Final Fantasy.pkg')), [undefined]);
+  assert.deepEqual(finish(linked('web-download.pkg')), [undefined]);
 });
