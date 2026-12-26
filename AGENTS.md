@@ -52,6 +52,7 @@ node --test app/state/torbox.test.mjs                  # one file
 node --test --test-name-pattern="refused key" app/state/torbox.test.mjs   # one test
 npm --prefix remote ci && npm --prefix remote test     # relay and service (Node 24+, needs ws)
 python3 -P tools/test_import_pegasus.py                # one importer test file
+node --test tools/title-ids.test.mjs                   # the title ID index
 node --test ps5-react/runtime/js/*.test.mjs            # framework JS, without the native build
 ```
 
@@ -75,6 +76,7 @@ Strings live in `app/i18n/locales/*.json`, with `en.json` as the source and the 
 - `app/data/catalog.js` has one game per line in two lists: `games` is what the library shows, and `twins` holds other editions of the same work, linked by a shared `work` number. The Python tools parse this file line by line with regexes, so keep its formatting.
 - `app/data/releases/<TITLE_ID>.json` holds a game's download sources and `app/data/pages/<TITLE_ID>.json` its description and screenshots. The build packs both into `data/catalog` packs of at most 256 KiB, which `state/catalog-reader.js` reads one at a time; the preview reads the individual files. Never load the whole catalog into memory in the app.
 - `app/data/formats.js` is generated. After changing releases, run `node tools/formats-index.mjs` (`--check` reports whether it is stale).
+- `app/data/title-ids.js` is generated. It leads a title ID the catalog does not list, usually another region's, to the catalog ID of the same game. After adding games or changing titles, run `node tools/title-ids.mjs --write`. `--check` also fails when a catalog title disagrees with Sony's name for its ID: add the ID to `tools/title-ids-reviewed.json` if it is the same game, or to `app/data/misfiled-ids.js` if it is another.
 - `.github/workflows/catalog.yml` runs the importers weekly and publishes `catalog-update.json` to the `catalog` branch. The app downloads it in the background and applies it on the next launch, only when its version equals `app/version.js` (`state/catalog-update.js`).
 - Importers print a plan by default and write only with `--write`. Their usage is in each file's docstring.
 
