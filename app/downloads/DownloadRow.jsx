@@ -13,7 +13,7 @@ import { WAITING, clearAction, clientOf, shownState, stateLabel } from './labels
 import { shapeOf } from './useQueue.js';
 import { isOverdriveCdn } from '../game/sources.js';
 import { focusEnd, useLocale, useT } from '../i18n/index.js';
-import { getGame } from '../state/catalog.js';
+import { gameOf, getGame } from '../state/catalog.js';
 import { BUSY, COMPLETE } from '../state/download-queue.js';
 import { Button2 } from '../ui/Button.jsx';
 import { CdnAura, CdnSpark } from '../ui/CdnAura.jsx';
@@ -34,27 +34,31 @@ import { Text, View } from '@ps5-react/core';
     if (format && format !== "binary") return format;
     return job2.inspected || FILE_KIND.exec(job2.fileName || "")?.[1] || format || "binary";
   }
-  function primary({ state, error: error2 }, run, openGame) {
+  // Null when only a game page is left to open and the download is of no catalog game.
+  function primary(job2, run, openGame) {
+    const { state, error: error2 } = job2;
     if (state === "pausing") return { icon: "pause", label: "downloads.action.pausing", onPress: () => {
     } };
     if (BUSY.includes(state)) return { icon: "pause", label: "downloads.action.pause", onPress: () => run("pause") };
     if (["paused", "failed"].includes(state) && STALE_PARTIAL.test(cause(error2))) return { icon: "download", label: "downloads.action.restart", onPress: () => run("restart") };
     if (state === "paused") return { icon: "play", label: "downloads.action.resume", onPress: () => run("resume") };
     if (state === "failed") return { icon: "download", label: "downloads.action.retry", onPress: () => run("resume") };
-    if (state === "awaiting-browser") return { icon: "play", label: "downloads.action.continueOnPage", onPress: openGame, page: true };
+    // The game page resumes only its own game's downloads, never one recognized by its file name.
+    if (state === "awaiting-browser" && getGame(job2.gameId)) return { icon: "play", label: "downloads.action.continueOnPage", onPress: openGame, page: true };
     if (state === "downloaded") return { icon: "circleCheck", label: "downloads.action.install", onPress: () => run("register") };
-    return { icon: "chevronRight", label: "downloads.action.gamePage", onPress: openGame, page: true };
+    return gameOf(job2) ? { icon: "chevronRight", label: "downloads.action.gamePage", onPress: openGame, page: true } : null;
   }
   // The row's three buttons, by the key the D-pad moves to. A row outside the catalog, or one whose
   // primary already opens the game page, has no info button.
   var keyFor = (id, kind) => kind === "info" ? `downloads-info:${id}` : kind === "delete" ? `downloads-cancel:${id}` : primaryKey(id);
-  var infoShown = (job2) => Boolean(getGame(job2.gameId)) && !primary(job2).page;
+  var infoShown = (job2) => Boolean(gameOf(job2)) && !primary(job2).page;
   // Where Up or Down lands in a neighbouring row, by the button it leaves from: the same button, or the
-  // primary one where that row has no info button. Plain keys, so a row redraws only when they change:
+  // primary one where that row has no info button. A row without a primary button gives its X that key,
+  // so whatever focuses a row by it still lands there. Plain keys, so a row redraws only when they change:
   // the jobs themselves are new objects on every progress update.
-  var linksOf = (job2) => ({ info: keyFor(job2.id, infoShown(job2) ? "info" : "primary"), primary: primaryKey(job2.id), delete: keyFor(job2.id, "delete") });
+  var linksOf = (job2) => ({ info: keyFor(job2.id, infoShown(job2) ? "info" : "primary"), primary: primaryKey(job2.id), delete: keyFor(job2.id, primary(job2) ? "delete" : "primary") });
   var sameLinks = (a, b) => a === b || Boolean(a && b) && a.info === b.info && a.primary === b.primary && a.delete === b.delete;
-  function DeleteButton({ id, action, run, onFocus, vertical }) {
+  function DeleteButton({ focusKey, autoFocus, action, run, onFocus, vertical }) {
     const { rtl } = useLocale();
     const [armed, setArmed] = (0, useState)(false);
     (0, useEffect)(() => {
@@ -68,7 +72,8 @@ import { Text, View } from '@ps5-react/core';
         variant: armed ? "primary" : "secondary",
         size: "icon",
         icon: armed ? "delete" : "x",
-        focusKey: `downloads-cancel:${id}`,
+        autoFocus,
+        focusKey,
         ...focusEnd(rtl, PANEL_KEY),
         ...vertical,
         onFocus,
@@ -117,8 +122,9 @@ import { Text, View } from '@ps5-react/core';
     const via = clientOf(job2);
     const meta = [via && t2("download.via", { service: via }), shownFormat(job2, release).toUpperCase(), `${release.provider || ""} ${release.version || ""}`.trim(), job2.root].filter(Boolean).join(" \xB7 ");
     const problem = job2.error && explainError(job2.error, Boolean(release.parts));
-    // The files' own title id differs from the game chosen: said before anything else but an error.
-    const mismatch = job2.titleMismatch ? t2("downloads.titleMismatch", { found: job2.titleMismatch, expected: job2.titleId }) : "";
+    // The files' own title id differs from the game chosen (a link has none): said before anything else
+    // but an error.
+    const mismatch = job2.titleMismatch && !release.link ? t2("downloads.titleMismatch", { found: job2.titleMismatch, expected: job2.titleId }) : "";
     const note = problem ? problem.action ? t2("downloads.problem", { title: problem.title, action: problem.action }) : problem.title : mismatch || (state === "downloaded" ? job2.message || t2("downloads.installHint") : state === "extracted" || job2.streamed ? job2.message || "" : "");
     const cdn = isOverdriveCdn(release.provider);
     return /* @__PURE__ */ (0, jsxs)(View, { style: cdn ? { position: "relative", borderRadius: 18, backgroundColor: "#17171a" } : { overflow: "hidden", borderRadius: 18, borderWidth: 2, borderColor: "#2a2a2f", backgroundColor: "#17171a" }, children: [
@@ -150,7 +156,7 @@ import { Text, View } from '@ps5-react/core';
         ] }),
         /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 12 }, children: [
           infoPage ? /* @__PURE__ */ (0, jsx)(InfoButton, { id: job2.id, onPress: infoPage, onFocus, vertical: vertical("info") }) : null,
-          /* @__PURE__ */ (0, jsx)(
+          main ? /* @__PURE__ */ (0, jsx)(
             Button2,
             {
               variant: "secondary",
@@ -163,11 +169,12 @@ import { Text, View } from '@ps5-react/core';
               onFocus,
               onPress: main.onPress
             }
-          ),
+          ) : null,
           /* @__PURE__ */ (0, jsx)(
             DeleteButton,
             {
-              id: job2.id,
+              focusKey: linksOf(job2).delete,
+              autoFocus: autoFocus && !main,
               action: clearAction(state),
               run: (name) => run(job2, name),
               onFocus,

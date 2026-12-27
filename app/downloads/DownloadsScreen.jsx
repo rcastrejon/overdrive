@@ -11,7 +11,7 @@ import { useJobs } from './useQueue.js';
 import { formatNumber2, t } from '../i18n/core.js';
 import { SPAN_MAX, fitBytes } from '../i18n/fit.js';
 import { useT } from '../i18n/index.js';
-import { getGame } from '../state/catalog.js';
+import { gameOf } from '../state/catalog.js';
 import { BUSY, COMPLETE } from '../state/download-queue.js';
 import { downloadQueue } from '../state/downloads.js';
 import { useNavActions } from '../state/nav.jsx';
@@ -51,7 +51,7 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
           DownloadRow,
           {
             job: job2,
-            game: getGame(job2.gameId) ?? { title: job2.title, art: {} },
+            game: gameOf(job2) ?? { title: job2.title, art: {} },
             autoFocus: job2 === first,
             up: links.get(job2.id).up,
             down: links.get(job2.id).down,
@@ -104,7 +104,8 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
         }
       },
       openGame: (job2) => {
-        if (getGame(job2.gameId)) onOpenGame(job2.gameId, primaryKey(job2.id));
+        const game = gameOf(job2);
+        if (game) onOpenGame(game.id, primaryKey(job2.id));
       },
       focusRow: (job2) => {
         focused.current = job2;

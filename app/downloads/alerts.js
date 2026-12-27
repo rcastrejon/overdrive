@@ -3,6 +3,7 @@
 
 import { explainError } from './errors.js';
 import { t } from '../i18n/core.js';
+import { gameOf } from '../state/catalog.js';
 import { COMPLETE } from '../state/download-queue.js';
 
   function alertsBetween(previous, jobs) {
@@ -12,9 +13,9 @@ import { COMPLETE } from '../state/download-queue.js';
       const was = before.get(job2.id);
       if (was === void 0 || was === job2.state) continue;
       if (COMPLETE.includes(job2.state) && !COMPLETE.includes(was)) {
-        alerts.push({ kind: "complete", title: job2.title, gameId: job2.gameId, message: t("downloads.notice.complete") });
+        alerts.push({ kind: "complete", title: job2.title, gameId: gameOf(job2)?.id, message: t("downloads.notice.complete") });
       } else if (job2.state === "failed") {
-        alerts.push({ kind: "failed", title: job2.title, gameId: job2.gameId, message: explainError(job2.error, Boolean(job2.release.parts)).title });
+        alerts.push({ kind: "failed", title: job2.title, gameId: gameOf(job2)?.id, message: explainError(job2.error, Boolean(job2.release.parts)).title });
       }
     }
     return alerts;

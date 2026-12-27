@@ -7,6 +7,7 @@ import { formatDate2, formatNumber2, t } from '../i18n/core.js';
 import { applyUpdate, loadUpdate } from './catalog-update.js';
 import { formatsOf } from './formats.js';
 import { getHomebrew, homebrewApps, relatedHomebrew } from './homebrew.js';
+import { titleIdOf } from './link-download.js';
 import { createPageCache } from './page-cache.js';
 import { pausedFilter } from './paused-hosts.js';
 import { createReleaseCache } from './release-cache.js';
@@ -110,6 +111,9 @@ import { FileSystem, Image } from '@ps5-react/core';
   var byId = new Map(entries.map((game) => [game.id, game]));
   // A homebrew app's page, download and favorite go through the same lookups as a game's.
   var getGame = (id) => byId.get(id) ?? getHomebrew(id);
+  // The game a download is of. One added from a link names none, so the title ID in its title, which is
+  // the file's name, tells.
+  var gameOf = (job2) => getGame(job2.gameId) ?? getGame(titleIdOf(job2.title));
   function listedId(id) {
     const game = byId.get(id);
     if (!game || listed.has(game)) return id;
@@ -313,4 +317,4 @@ import { FileSystem, Image } from '@ps5-react/core';
     return formatNumber2(n);
   }
 
-export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, addedAt, editionsOf, facetLabel, facetSummary, facetTitle, featureLabel, filterGames, formatCount, formatDate3, fromArchive, genreLabel, genres, getGame, listedId, onCdn, optionLabel, relatedGames, showcase, sortGames, sortLabel, summaryOf, toggleValue, warmCovers };
+export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, addedAt, editionsOf, facetLabel, facetSummary, facetTitle, featureLabel, filterGames, formatCount, formatDate3, fromArchive, gameOf, genreLabel, genres, getGame, listedId, onCdn, optionLabel, relatedGames, showcase, sortGames, sortLabel, summaryOf, toggleValue, warmCovers };

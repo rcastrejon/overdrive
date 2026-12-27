@@ -43,7 +43,7 @@ import { AnimatePresence } from '@ps5-react/core';
         status: shown.message,
         title: shown.title,
         failed,
-        action: { button: "r2", label: t2(failed ? "toast.openDownloads" : "toast.viewGame") },
+        action: { button: "r2", label: t2(failed || !game ? "toast.openDownloads" : "toast.viewGame") },
         duration: TOAST_MS2
       },
       shown.n
