@@ -3,7 +3,8 @@ import {register} from 'node:module';
 import test from 'node:test';
 
 register(new URL('./download-queue-test-loader.mjs', import.meta.url), import.meta.url);
-const {addRelease, fileName, fileNameOf, formatOf, linkId, linkInput, linkRelease, magnetInfo, linkGame} = await import('./link-download.js');
+const {addRelease, fileName, fileNameOf, formatOf, linkId, linkInput, linkRelease, magnetInfo, linkGame, titleIdOf} = await import('./link-download.js');
+const {gameOf} = await import('./catalog.js');
 const {DownloadFormats} = await import('../../ps5-react/runtime/js/download-formats.js');
 
 // Issue #107: a pasted link becomes a release the queue accepts. The format this module derives has
@@ -96,4 +97,28 @@ test('queueing a link calls the queue it is given, on the drive it is given', ()
   assert.equal(seen[0].release.filename, 'game.pkg');
   assert.equal(seen[0].release.link, true);
   assert.deepEqual(linkGame('x').releases, []);
+});
+
+const RAGNAROK = 'UP9000-PPSA08329_00-GOWRAGNAROK00000-A0606-V0606.pkg';
+const ELDEN_RING = '[SPSX]-ELDEN.RING-PPSA04609-EUR-v01.018.001-EXFAT.exfat';
+const UNLISTED = 'UP0000-PPSA00000_00-MOCKQUEST0000000.pkg';
+const linkJob = title => ({gameId: 'link', title, release: {link: true}});
+
+test('a file name gives the title ID it carries', () => {
+  assert.equal(titleIdOf(RAGNAROK), 'PPSA08329');
+  assert.equal(titleIdOf(ELDEN_RING), 'PPSA04609');
+  assert.equal(titleIdOf('game-cusa00900.pkg'), 'CUSA00900');
+  assert.equal(titleIdOf('PPSA083291.pkg'), '');
+  assert.equal(titleIdOf('Hollow Knight Silksong.pkg'), '');
+});
+
+test('a link download is the catalog game its file name identifies, or none', () => {
+  assert.equal(gameOf(linkJob(RAGNAROK))?.id, 'PPSA08329');
+  assert.equal(gameOf(linkJob(RAGNAROK.toLowerCase()))?.id, 'PPSA08329');
+  assert.equal(gameOf(linkJob(ELDEN_RING))?.id, 'PPSA04609');
+  for (const name of [UNLISTED, 'PPSA083291.pkg', 'Hollow Knight Silksong.pkg']) assert.equal(gameOf(linkJob(name)), undefined, name);
+});
+
+test('a catalog download keeps its own game, whatever its title names', () => {
+  assert.equal(gameOf({gameId: 'PPSA04609', title: RAGNAROK, release: {}})?.id, 'PPSA04609');
 });

@@ -123,6 +123,9 @@ import { webURL } from './download-sources.js';
     return (hash >>> 0).toString(16).padStart(8, "0");
   }
 
+  // The title ID a file name carries ("UP9000-PPSA08329_00-….pkg"), or "" without one.
+  var titleIdOf = (name) => /(?:PPSA|CUSA)\d{5}(?!\d)/i.exec(name)?.[0].toUpperCase() ?? "";
+
   var LINK_GAME = "link";
   function linkGame(title) {
     return { id: LINK_GAME, title: title || FALLBACK, art: {}, releases: [] };
@@ -150,4 +153,4 @@ import { webURL } from './download-sources.js';
     return queue.enqueue(linkGame(release.title), release, root, { streamMode });
   }
 
-export { addRelease, base32Hex, fileName, fileNameOf, formatOf, linkGame, linkId, linkInput, linkRelease, magnetInfo };
+export { addRelease, base32Hex, fileName, fileNameOf, formatOf, linkGame, linkId, linkInput, linkRelease, magnetInfo, titleIdOf };
