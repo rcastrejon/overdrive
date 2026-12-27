@@ -137,7 +137,7 @@ import { DownloadFormats, FileSystem, Platform, Text, View, motion } from '@ps5-
     });
     const written = (job2?.parts?.[job2.partIndex]?.written ?? job2?.written) > 0;
     const recoverable = ["paused", "failed", "stale"].includes(status) || browser;
-    const choosing = !job2 || browser && !written;
+    const choosing = !job2 || browser && !written && !job2.release.link;
     const sizeGb = job2?.total ? job2.total / GB2 : release?.sizeBytes ? release.sizeBytes / GB2 : game.sizeGb;
     const inProgress = BUSY.includes(status) || status === "paused";
     const sizeless = inProgress && !job2?.total;
@@ -190,7 +190,7 @@ import { DownloadFormats, FileSystem, Platform, Text, View, motion } from '@ps5-
         onSelect: restart
       },
       removal,
-      releases.length > 1 ? {
+      releases.length > 1 && !job2.release.link ? {
         icon: "list",
         label: t2("download.otherSource.label"),
         detail: t2("download.otherSource.detail"),

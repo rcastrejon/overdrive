@@ -19,7 +19,7 @@ import { ShotViewer } from './ShotViewer.jsx';
 import { SourcePicker } from './SourcePicker.jsx';
 import { VersionSheet } from './VersionSheet.jsx';
 import { useT } from '../i18n/index.js';
-import { featureLabel, relatedGames } from '../state/catalog.js';
+import { featureLabel, gameOf, relatedGames } from '../state/catalog.js';
 import { downloadQueue } from '../state/downloads.js';
 import { useNavActions } from '../state/nav.jsx';
 import { GameCard, useFavoriteAction } from '../ui/GameCard.jsx';
@@ -72,7 +72,7 @@ import { AnimatePresence, FocusScope, ScrollView, Text, View } from '@ps5-react/
       const queued = (jobs) => jobs.filter((job2) => job2.gameId === game.id).length;
       try {
         return downloadQueue().subscribe((jobs) => {
-          setCaptureJob(jobs.find((job2) => job2.gameId === game.id && job2.captureState) || null);
+          setCaptureJob(jobs.find((job2) => gameOf(job2)?.id === game.id && job2.captureState) || null);
           const count = queued(jobs);
           if (known !== void 0 && count > known) setToast("started");
           known = count;

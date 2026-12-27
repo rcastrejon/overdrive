@@ -3,12 +3,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { fractionOf } from '../downloads/useQueue.js';
+import { gameOf } from '../state/catalog.js';
 import { BUSY } from '../state/download-queue.js';
 import { downloadQueue } from '../state/downloads.js';
 import { sameRelease } from '../state/release-sets.js';
 
   function useDownload(game, release, root2) {
-    const matching = (jobs) => jobs.find((item) => item.gameId === game.id && release && ((item.requestedId ?? item.release.id) === release.id || sameRelease(item.release, release))) || null;
+    // A link's download is of none of the game's sources, so it stands in for whichever is chosen.
+    const matching = (jobs) => jobs.find((item) => item.gameId === game.id && release && ((item.requestedId ?? item.release.id) === release.id || sameRelease(item.release, release)))
+      ?? jobs.find((item) => item.release.link && gameOf(item)?.id === game.id) ?? null;
     const [job2, setJob] = (0, useState)(() => {
       try {
         return matching(downloadQueue().snapshot());
