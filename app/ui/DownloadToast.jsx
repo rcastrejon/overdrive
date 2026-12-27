@@ -24,12 +24,11 @@ import { AnimatePresence, BackHandler } from '@ps5-react/core';
     });
     const { top } = useNavState();
     const nav = useNavActions();
-    const quiet = top.name === "downloads" || top.name === "game" && top.id === alert?.gameId;
+    const game = alert && gameOf(alert);
+    const quiet = top.name === "downloads" || top.name === "game" && top.id === game?.id;
     const shown = alert && !quiet ? alert : null;
-    const game = shown && gameOf(shown);
     const failed = shown?.kind === "failed";
-    // The game's own page may be open: it follows only the downloads started from it, not a link's.
-    const toDownloads = failed || !game || top.name === "game" && top.id === game.id;
+    const toDownloads = failed || !game;
     (0, useEffect)(() => {
       if (!alert) return void 0;
       const id = setTimeout(() => setAlert(null), TOAST_MS2);

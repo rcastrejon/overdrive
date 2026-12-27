@@ -13,7 +13,7 @@ import { WAITING, clearAction, clientOf, shownState, stateLabel } from './labels
 import { shapeOf } from './useQueue.js';
 import { isOverdriveCdn } from '../game/sources.js';
 import { focusEnd, useLocale, useT } from '../i18n/index.js';
-import { gameOf, getGame } from '../state/catalog.js';
+import { gameOf } from '../state/catalog.js';
 import { BUSY, COMPLETE } from '../state/download-queue.js';
 import { Button2 } from '../ui/Button.jsx';
 import { CdnAura, CdnSpark } from '../ui/CdnAura.jsx';
@@ -44,8 +44,7 @@ import { Text, View } from '@ps5-react/core';
     if (["paused", "failed"].includes(state) && STALE_PARTIAL.test(cause(error2))) return { icon: "download", label: "downloads.action.restart", onPress: () => run("restart") };
     if (state === "paused") return { icon: "play", label: "downloads.action.resume", onPress: () => run("resume") };
     if (state === "failed") return { icon: "download", label: "downloads.action.retry", onPress: () => run("resume") };
-    // The game page resumes only its own game's downloads, never one recognized by its file name.
-    if (state === "awaiting-browser" && getGame(job2.gameId)) return { icon: "play", label: "downloads.action.continueOnPage", onPress: openGame, page: true };
+    if (state === "awaiting-browser" && gameOf(job2)) return { icon: "play", label: "downloads.action.continueOnPage", onPress: openGame, page: true };
     if (state === "downloaded") return { icon: "circleCheck", label: "downloads.action.install", onPress: () => run("register") };
     return gameOf(job2) ? { icon: "chevronRight", label: "downloads.action.gamePage", onPress: openGame, page: true } : null;
   }

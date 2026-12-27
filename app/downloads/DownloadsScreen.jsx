@@ -12,7 +12,7 @@ import { formatNumber2, t } from '../i18n/core.js';
 import { SPAN_MAX, fitBytes } from '../i18n/fit.js';
 import { useT } from '../i18n/index.js';
 import { browserCall } from '../game/useDownload.js';
-import { gameOf, getGame } from '../state/catalog.js';
+import { gameOf } from '../state/catalog.js';
 import { BUSY, COMPLETE } from '../state/download-queue.js';
 import { downloadQueue } from '../state/downloads.js';
 import { useNavActions } from '../state/nav.jsx';
@@ -121,7 +121,7 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
       reconnecting.current = null;
       try {
         // The check's own window lives on the game's page; a download without one uses the PS5's browser.
-        const game = getGame(waiting.gameId);
+        const game = gameOf(waiting);
         void Promise.resolve(downloadQueue().openBrowser(...game ? browserCall(waiting.id) : [waiting.id])).catch((caught) => setFailure(caught.message));
         if (game) handlers.openGame(waiting);
       } catch (caught) {
