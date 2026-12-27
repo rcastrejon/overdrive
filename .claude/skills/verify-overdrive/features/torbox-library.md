@@ -7,6 +7,7 @@ A player with a linked TorBox account sees what is already in it, newest first, 
 - `library-list` shows torrents, web and usenet items together.
 - `library-pick` ticks files and downloads them; an item with one file starts ticked.
 - `library-set` downloads and extracts a split archive as one job.
+- `library-game` shows the catalog game a file's title ID names, and no game for any other file.
 - `library-unready` opens an item TorBox has no files for.
 - `library-errors` explains a refused key, a free plan, an outage and an empty account.
 - `library-back` returns to the same item, then to the TorBox dialog, then to its card.
@@ -25,6 +26,8 @@ Preconditions:
 - **One file.** Run `verify.py go downloads:library:torrent:2`, `verify.py expect downloads:library:download`. The button reads `Download 1 file · 400 MB`.
 - **Back to the same item.** Run `verify.py press back`, `verify.py expect downloads:library:torrent:2`.
 - **Split archive.** Run `verify.py go downloads:library:torrent:3`, `verify.py expect downloads:library:download`, `verify.py press confirm`, `verify.py drive wait 5000`, `verify.py jobs`. One job holds the three parts and ends as `extracted`.
+- **File of a catalog game.** Reopen the list, then run `verify.py go downloads:library:web:2 downloads:library:download stream:here`, `verify.py drive wait 15000`, `verify.py proof library-game`. The row of `UP9000-PPSA08329_00-…pkg` has the God of War Ragnarok cover and a Game page button. Run `verify.py go "downloads:link/link-e9467e7e"`, `verify.py proof library-game-page`. The game's page is God Of War Ragnarok. Then `verify.py press back`, `verify.py expect "downloads:link/link-e9467e7e"`.
+- **File of no game.** Reopen the list, then run `verify.py go downloads:library:web:1 downloads:library:download stream:here`, `verify.py drive wait 5000`, `verify.py proof library-no-game`. The finished row of `web-download.pkg` has no cover and only its X, which holds the row's key, `downloads:link/link-5ea5f967`.
 - **Unfinished item.** Reopen the list, then run `verify.py go downloads:library:torrent:6`, `verify.py drive wait 1000`, `verify.py proof library-unready`. The screenshot says it has no files yet, and Back is the only button.
 - **Refused key.** From the Downloads page run `verify.py mock badkey`, `verify.py go downloads:add:debrid downloads:torbox:files`, `verify.py wait downloads:library:retry`, `verify.py proof library-badkey`. The screenshot gives the reason. `plan`, `down` and `empty` show their own messages; `empty` has no Retry.
 - **Recover.** Run `verify.py mock ok`, `verify.py go downloads:library:retry`, `verify.py wait downloads:library:torrent:1`.
