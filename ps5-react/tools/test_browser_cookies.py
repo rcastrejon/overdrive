@@ -9,6 +9,7 @@ import random
 import shlex
 import sqlite3
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +37,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="browser-cookies-") as folder:
         folder = Path(folder)
         client = folder / "client"
-        subprocess.run([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++20", "-g", "-Wall", "-Wextra", "-Werror",
+        # On macOS always Apple's compiler: a program built with LLVM 18's address sanitizer never starts there.
+        compiler = "c++" if sys.platform == "darwin" else os.environ.get("CXX", "c++")
+        subprocess.run([*shlex.split(compiler), "-std=c++20", "-g", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I", str(ROOT / "native/shared"),
                         str(ROOT / "tools/tests/browser_cookies_test.cpp"), "-o", str(client)], check=True)
 
